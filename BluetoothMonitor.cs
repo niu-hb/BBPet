@@ -1,0 +1,414 @@
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
+using Windows.Devices.Radios;
+
+namespace BBPet;
+
+internal sealed partial class BluetoothMonitor(Configuration config, Action save, Dispatcher dispatcher) : IDisposable
+{
+    private const string ConnectedProperty = "System.Devices.Aep.IsConnected";
+    private const string ContainerProperty = "System.Devices.Aep.ContainerId";
+    private const string AddressProperty = "System.Devices.Aep.DeviceAddress";
+    private const int FailureLimit = 3;
+    private const int ReadConcurrency = 4;
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan OfflineLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan UnsupportedInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan SystemIdleThreshold = TimeSpan.FromMinutes(5);
+
+    private sealed record Endpoint(DeviceInformation Information, bool IsBle);
+    private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses);
+    private sealed class Reading
+    {
+        public int? Value { get; set; }
+        public int Failures { get; set; }
+        public DateTimeOffset NextAttempt { get; set; }
+        public Task<int?>? Pending { get; set; }
+    }
+
+    private readonly Dictionary<string, Endpoint> endpoints = [];
+    private readonly Dictionary<string, Reading> readings = [];
+    private readonly List<DeviceWatcher> watchers = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly SemaphoreSlim wake = new(0, 1);
+    private BluetoothState state = BluetoothState.Checking;
+    private bool disposed;
+    private int enumerated;
+    private bool enumerationFailed;
+    private int activeWatchers;
+    private bool dirty;
+    private bool refreshAll;
+
+    public IReadOnlyList<BatteryDevice> Devices { get; private set; } = [];
+    public event Action<IReadOnlyList<BatteryDevice>, BluetoothState>? Changed;
+    public event Action<BatteryDevice, int>? Alert;
+
+    public void Start(Func<bool> expanded)
+    {
+        StartWatcher(BluetoothDevice.GetDeviceSelectorFromPairingState(true), isBle: false);
+        StartWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), isBle: true);
+        _ = PollAsync(expanded, lifetime.Token);
+    }
+
+    public void RequestRefresh()
+    {
+        refreshAll = true;
+        Wake();
+    }
+
+    private void Wake()
+    {
+        if (!disposed && wake.CurrentCount == 0)
+            wake.Release();
+    }
+
+    private void StartWatcher(string selector, bool isBle)
+    {
+        try
+        {
+            var watcher = DeviceInformation.CreateWatcher(selector,
+                [ConnectedProperty, ContainerProperty, AddressProperty], DeviceInformationKind.AssociationEndpoint);
+            watcher.Added += (_, info) => QueueChange(() => endpoints[info.Id] = new(info, isBle));
+            watcher.Updated += (_, update) => QueueChange(() =>
+            {
+                if (!endpoints.TryGetValue(update.Id, out var endpoint))
+                    return false;
+                bool connected = IsConnected(endpoint.Information);
+                bool paired = endpoint.Information.Pairing.IsPaired;
+                string name = endpoint.Information.Name;
+                string id = DeviceId(endpoint.Information);
+                endpoint.Information.Update(update);
+                return connected != IsConnected(endpoint.Information) ||
+                    paired != endpoint.Information.Pairing.IsPaired || name != endpoint.Information.Name ||
+                    id != DeviceId(endpoint.Information);
+            });
+            watcher.Removed += (_, update) => QueueChange(() => endpoints.Remove(update.Id));
+            watcher.EnumerationCompleted += (_, _) => QueueChange(() => enumerated++);
+            watcher.Stopped += (_, _) => QueueChange(() => enumerationFailed = true);
+            watcher.Start();
+            watchers.Add(watcher);
+            activeWatchers++;
+        }
+        catch (Exception error)
+        {
+            enumerationFailed = true;
+            ConfigurationStore.Log("启动蓝牙设备监视失败", error);
+        }
+    }
+
+    private void QueueChange(Action change) => QueueChange(() =>
+    {
+        change();
+        return true;
+    });
+
+    private void QueueChange(Func<bool> change) => dispatcher.BeginInvoke(() =>
+    {
+        if (disposed)
+            return;
+        if (change() && (enumerated >= activeWatchers || enumerationFailed))
+            Wake();
+    });
+
+    private async Task PollAsync(Func<bool> expanded, CancellationToken cancellation)
+    {
+        try
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                bool forced = refreshAll;
+                refreshAll = false;
+                try { await RefreshAsync(forced, cancellation); }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
+                catch (Exception error)
+                {
+                    state = BluetoothState.Unavailable;
+                    Publish([]);
+                    ConfigurationStore.Log("刷新蓝牙设备失败", error);
+                }
+
+                var options = config.Polling;
+                int seconds = expanded() ? options.ExpandedIntervalSec : IsSystemIdle()
+                    ? options.IdleIntervalSec : options.ActiveIntervalSec;
+                await wake.WaitAsync(TimeSpan.FromSeconds(seconds), cancellation);
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+    }
+
+    private async Task RefreshAsync(bool forced, CancellationToken cancellation)
+    {
+        state = await ReadAdapterStateAsync(cancellation);
+        if (state != BluetoothState.Ready)
+        {
+            if (state is BluetoothState.NoAdapter or BluetoothState.RadioOff)
+                ObserveConnections(GroupDevices(forceOffline: true), DateTimeOffset.UtcNow);
+            Publish([]);
+            Flush();
+            return;
+        }
+
+        var groups = GroupDevices();
+        var now = DateTimeOffset.UtcNow;
+        ObserveConnections(groups, now);
+        Publish(groups);
+        var work = await ReadPropertiesAsync(groups, now, forced, cancellation);
+        foreach (var batch in work.Chunk(ReadConcurrency))
+            await Task.WhenAll(batch.Select(x => ReadDeviceAsync(x, cancellation)));
+
+        cancellation.ThrowIfCancellationRequested();
+        groups = GroupDevices();
+        ObserveConnections(groups, DateTimeOffset.UtcNow);
+        Publish(groups);
+        Flush();
+    }
+
+    private async Task<List<DeviceGroup>> ReadPropertiesAsync(DeviceGroup[] groups, DateTimeOffset now,
+        bool forced, CancellationToken cancellation)
+    {
+        var gatt = new List<DeviceGroup>();
+        if (!groups.Any(x => x.Connected))
+            return gatt;
+
+        WindowsBatteryProperties? properties = null;
+        try { properties = await Task.Run(() => WindowsBatteryProperties.Capture(cancellation), cancellation); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        { ConfigurationStore.Log("读取 Windows 电量属性失败", error); }
+
+        foreach (var group in GroupDevices().Where(x => x.Connected))
+        {
+            if (properties?.Read(group.Id, group.Addresses) is int value)
+                ApplyBattery(group, GetReading(group.Id), value, BatterySource.WindowsProperty);
+            else if (group.ConnectedBleId is not null && ShouldAttempt(group.Id, now, forced))
+                gatt.Add(group);
+            else if (readings.TryGetValue(group.Id, out var reading))
+                reading.Value = null;
+        }
+        return gatt;
+    }
+
+    private async Task<BluetoothState> ReadAdapterStateAsync(CancellationToken cancellation)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        deadline.CancelAfter(ReadTimeout);
+        var adapter = await BluetoothAdapter.GetDefaultAsync().AsTask(deadline.Token);
+        if (adapter is null)
+        {
+            var radios = await Radio.GetRadiosAsync().AsTask(deadline.Token);
+            var bluetooth = radios.FirstOrDefault(x => x.Kind == RadioKind.Bluetooth);
+            var result = bluetooth is null ? BluetoothState.NoAdapter :
+                bluetooth.State == RadioState.On ? BluetoothState.Ready : BluetoothState.RadioOff;
+            return result;
+        }
+
+        var current = await adapter.GetRadioAsync().AsTask(deadline.Token);
+        if (current is { State: RadioState.Off or RadioState.Disabled })
+            return BluetoothState.RadioOff;
+        if (enumerationFailed && watchers.All(x => x.Status is DeviceWatcherStatus.Aborted or DeviceWatcherStatus.Stopped))
+            return BluetoothState.Unavailable;
+        return enumerated < activeWatchers && !enumerationFailed ? BluetoothState.Checking : BluetoothState.Ready;
+    }
+
+    private DeviceGroup[] GroupDevices(bool forceOffline = false) => endpoints.Values
+        .Where(x => x.Information.Pairing.IsPaired)
+        .GroupBy(x => DeviceId(x.Information), StringComparer.Ordinal)
+        .Select(group =>
+        {
+            var ble = group.FirstOrDefault(x => x.IsBle && IsConnected(x.Information));
+            var named = group.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.Information.Name));
+            string name = config.Devices.Aliases.GetValueOrDefault(group.Key) ??
+                named?.Information.Name ?? "蓝牙设备";
+            return new DeviceGroup(group.Key, name, !forceOffline && group.Any(x => IsConnected(x.Information)),
+                forceOffline ? null : ble?.Information.Id,
+                group.Select(x => ReadAddress(x.Information)).OfType<string>().Distinct().ToArray());
+        }).ToArray();
+
+    private static string DeviceId(DeviceInformation info)
+    {
+        if (info.Properties.GetValueOrDefault(ContainerProperty) is Guid container && container != Guid.Empty)
+            return container.ToString("D");
+        return ReadAddress(info) ?? info.Id;
+    }
+
+    private static string? ReadAddress(DeviceInformation info) =>
+        info.Properties.GetValueOrDefault(AddressProperty) is string { Length: > 0 } address
+            ? address.Replace(":", "").Replace("-", "").ToUpperInvariant() : null;
+
+    private static bool IsConnected(DeviceInformation info) =>
+        info.Properties.GetValueOrDefault(ConnectedProperty) is true;
+
+    private void ObserveConnections(DeviceGroup[] groups, DateTimeOffset now)
+    {
+        var cache = config.Devices.Cache;
+        var alerts = new BatteryAlerts(config);
+        foreach (var group in groups)
+        {
+            if (!config.Devices.Order.Contains(group.Id))
+            {
+                config.Devices.Order.Add(group.Id);
+                dirty = true;
+            }
+
+            var previous = cache.GetValueOrDefault(group.Id);
+            DateTimeOffset? disconnectedAt = group.Connected ? null : previous?.DisconnectedAt ?? now;
+            var current = previous is null ? new DeviceCache(null, disconnectedAt)
+                : previous with { DisconnectedAt = disconnectedAt };
+            if (current != previous)
+            {
+                cache[group.Id] = current;
+                dirty = true;
+            }
+
+            if (!group.Connected)
+            {
+                if (readings.TryGetValue(group.Id, out var reading))
+                {
+                    reading.Value = null;
+                    if (previous is { DisconnectedAt: null })
+                    {
+                        reading.NextAttempt = default;
+                        reading.Failures = 0;
+                    }
+                }
+                dirty |= alerts.Disconnect(group.Id);
+            }
+        }
+
+        foreach (var id in cache.Keys.Except(groups.Select(x => x.Id)).ToArray())
+        {
+            if (cache[id].DisconnectedAt is null)
+            {
+                cache[id] = cache[id] with { DisconnectedAt = now };
+                dirty = true;
+            }
+            if (readings.TryGetValue(id, out var reading))
+                reading.Value = null;
+            dirty |= alerts.Disconnect(id);
+        }
+    }
+
+    private bool ShouldAttempt(string id, DateTimeOffset now, bool forced) =>
+        !readings.TryGetValue(id, out var reading) ||
+        (reading.Pending is not { IsCompleted: false } && (forced || now >= reading.NextAttempt));
+
+    private Reading GetReading(string id)
+    {
+        if (!readings.TryGetValue(id, out var reading))
+            readings[id] = reading = new();
+        return reading;
+    }
+
+    private async Task ReadDeviceAsync(DeviceGroup group, CancellationToken cancellation)
+    {
+        if (!endpoints.TryGetValue(group.ConnectedBleId!, out var endpoint) ||
+            !endpoint.Information.Pairing.IsPaired || !IsConnected(endpoint.Information))
+            return;
+
+        var reading = GetReading(group.Id);
+        // Windows may finish a GATT request after the app's deadline. Keep the task so
+        // the next refresh cannot queue another request for the same device meanwhile.
+        var task = GattBattery.ReadAsync(endpoint.Information.Id, ReadTimeout, cancellation);
+        reading.Pending = task;
+        int? value = null;
+        try { value = await task.WaitAsync(ReadTimeout, cancellation); }
+        catch (TimeoutException) { ConfigurationStore.Log("GATT 电量读取超时"); }
+        cancellation.ThrowIfCancellationRequested();
+
+        if (!endpoints.TryGetValue(endpoint.Information.Id, out var latest) ||
+            !IsConnected(latest.Information) || !latest.Information.Pairing.IsPaired)
+            return;
+
+        if (value is int battery)
+        {
+            ApplyBattery(group, reading, battery, BatterySource.Gatt);
+        }
+        else
+        {
+            reading.Value = null;
+            reading.Failures = Math.Min(FailureLimit, reading.Failures + 1);
+            if (reading.Failures >= FailureLimit)
+                reading.NextAttempt = DateTimeOffset.UtcNow + UnsupportedInterval;
+        }
+    }
+
+    private void ApplyBattery(DeviceGroup group, Reading reading, int value, BatterySource source)
+    {
+        reading.Value = value;
+        reading.Failures = 0;
+        reading.NextAttempt = default;
+        var deviceCache = new DeviceCache(value, null, source);
+        if (!config.Devices.Cache.TryGetValue(group.Id, out var previous) || previous != deviceCache)
+        {
+            config.Devices.Cache[group.Id] = deviceCache;
+            dirty = true;
+        }
+        var result = new BatteryAlerts(config).Observe(group.Id, value, DateTimeOffset.UtcNow);
+        dirty |= result.Changed;
+        if (result.Threshold is int threshold)
+        {
+            Flush();
+            Alert?.Invoke(new(group.Id, group.Name, true, value), threshold);
+        }
+    }
+
+    private void Publish(DeviceGroup[] groups)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var byId = groups.ToDictionary(x => x.Id);
+        Devices = config.Devices.Order.Concat(byId.Keys).Distinct().Where(byId.ContainsKey).Select(id =>
+        {
+            var group = byId[id];
+            var entry = config.Devices.Cache.GetValueOrDefault(group.Id);
+            int? value = group.Connected ? readings.GetValueOrDefault(id)?.Value
+                : entry?.DisconnectedAt is DateTimeOffset disconnected && now - disconnected < OfflineLifetime
+                    ? entry.LastBattery : null;
+            return new BatteryDevice(id, group.Name, group.Connected, value);
+        }).ToArray();
+        Changed?.Invoke(Devices, state);
+    }
+
+    public void RefreshView()
+    {
+        if (state == BluetoothState.Ready)
+            Publish(GroupDevices());
+    }
+
+    private void Flush()
+    {
+        if (!dirty)
+            return;
+        save();
+        dirty = false;
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        lifetime.Cancel();
+        foreach (var watcher in watchers)
+        {
+            if (watcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
+                watcher.Stop();
+        }
+    }
+
+    private static bool IsSystemIdle()
+    {
+        var info = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
+        return GetLastInputInfo(ref info) &&
+            unchecked((uint)Environment.TickCount - info.Tick) >= SystemIdleThreshold.TotalMilliseconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput
+    {
+        public uint Size;
+        public uint Tick;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInput info);
+}

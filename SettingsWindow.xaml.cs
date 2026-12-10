@@ -1,0 +1,280 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace BBPet;
+
+public partial class SettingsWindow : Window
+{
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "BBPet";
+    private const int Adaptive = 0;
+    private readonly Configuration config;
+    private readonly PetCatalog catalog;
+    private readonly Action apply;
+    private readonly ObservableCollection<BatteryDevice> order;
+    private readonly Dictionary<string, string> aliases;
+    private BatteryDevice? dragDevice;
+    private Point dragStart;
+    private bool selecting;
+    private FileSystemWatcher? petWatcher;
+    private CancellationTokenSource? rescan;
+    private bool closed;
+    private sealed record Choice<T>(T Value, string Label);
+
+    internal SettingsWindow(Configuration config, PetCatalog catalog, IReadOnlyList<BatteryDevice> devices, Action apply)
+    {
+        this.config = config;
+        this.catalog = catalog;
+        this.apply = apply;
+        aliases = new(config.Devices.Aliases);
+        order = new(devices);
+        InitializeComponent();
+        LoadPets(config.CurrentPet);
+        Fill(Scale, config.Window.ScaleLevel, (ScaleLevel.Small, "小"), (ScaleLevel.Medium, "中"), (ScaleLevel.Large, "大"));
+        Fill(Scope, config.Visibility.ConnectionScope, (ConnectionScope.AllPaired, "全部已配对设备"),
+            (ConnectionScope.ConnectedOnly, "仅已连接"));
+        Fill(Unknown, config.Visibility.UnknownHandling, (UnknownHandling.ShowAsUnknown, "显示灰色问号球"),
+            (UnknownHandling.HideUnknown, "隐藏所有未知电量设备"),
+            (UnknownHandling.HideUnknownIfDisconnected, "仅隐藏未连接且电量未知的设备"));
+        Fill(Ceiling, config.FrameRate.AdaptiveCeiling, FrameSettings.Rates.Select(x => (x, $"{x} fps")).ToArray());
+        Fill(Rate, config.FrameRate.Mode == FrameMode.Adaptive ? Adaptive : config.FrameRate.FixedValue,
+            FrameSettings.Rates.Select(x => (x, $"{x} fps")).Append((Adaptive, "自适应")).ToArray());
+        UpdateCeiling(null, null);
+        Expanded.Text = config.Polling.ExpandedIntervalSec.ToString();
+        Active.Text = config.Polling.ActiveIntervalSec.ToString();
+        Idle.Text = config.Polling.IdleIntervalSec.ToString();
+        AutoStart.IsChecked = config.AutoStart;
+        Order.ItemsSource = order;
+        Alias.IsEnabled = false;
+        StartWatchingPets();
+        Closed += (_, _) =>
+        {
+            closed = true;
+            rescan?.Cancel();
+            petWatcher?.Dispose();
+        };
+    }
+
+    private static void Fill<T>(ComboBox source, T selected, params (T Value, string Label)[] choices)
+    {
+        source.DisplayMemberPath = nameof(Choice<T>.Label);
+        source.SelectedValuePath = nameof(Choice<T>.Value);
+        source.ItemsSource = choices.Select(x => new Choice<T>(x.Value, x.Label)).ToArray();
+        source.SelectedValue = selected;
+    }
+
+    private void LoadPets(string? selection)
+    {
+        Pet.ItemsSource = catalog.Available;
+        Pet.SelectedValue = selection ?? config.CurrentPet;
+        if (Pet.SelectedIndex < 0)
+            Pet.SelectedValue = config.CurrentPet;
+    }
+
+    private void OpenPets(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(PetCatalog.CustomRoot);
+            var launch = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+            launch.ArgumentList.Add(PetCatalog.CustomRoot);
+            using var process = Process.Start(launch);
+        }
+        catch (Exception error)
+        {
+            ConfigurationStore.Log("打开自定义形象目录失败", error);
+            ErrorMessage.Text = "无法打开形象目录。";
+        }
+    }
+
+    private void ScanPets(object sender, RoutedEventArgs e) => RescanPets();
+
+    private void RescanPets()
+    {
+        string? selected = Pet.SelectedValue as string;
+        catalog.Refresh(config);
+        LoadPets(selected);
+    }
+
+    private void StartWatchingPets()
+    {
+        try
+        {
+            petWatcher = new FileSystemWatcher(PetCatalog.CustomRoot)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite
+            };
+            petWatcher.Created += PetFilesChanged;
+            petWatcher.Changed += PetFilesChanged;
+            petWatcher.Deleted += PetFilesChanged;
+            petWatcher.Renamed += PetFilesChanged;
+            petWatcher.Error += (_, e) => ConfigurationStore.Log("形象目录监视失败", e.GetException());
+            petWatcher.EnableRaisingEvents = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        { ConfigurationStore.Log("无法监视形象目录", error); }
+    }
+
+    private void PetFilesChanged(object sender, FileSystemEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!closed)
+                _ = QueuePetRescanAsync();
+        }));
+
+    private async Task QueuePetRescanAsync()
+    {
+        rescan?.Cancel();
+        using var pending = new CancellationTokenSource();
+        rescan = pending;
+        try
+        {
+            // A copied skin arrives as a series of filesystem changes.
+            await Task.Delay(TimeSpan.FromMilliseconds(350), pending.Token);
+            RescanPets();
+        }
+        catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
+        catch (Exception error) { ConfigurationStore.Log("重新扫描形象失败", error); }
+        finally
+        {
+            if (ReferenceEquals(rescan, pending))
+                rescan = null;
+        }
+    }
+
+    private void UpdateCeiling(object? sender, SelectionChangedEventArgs? e)
+    {
+        if (Ceiling is not null)
+            Ceiling.IsEnabled = Rate.SelectedValue is Adaptive;
+    }
+
+    private void SelectDevice(object sender, SelectionChangedEventArgs e)
+    {
+        selecting = true;
+        Alias.IsEnabled = Order.SelectedItem is BatteryDevice;
+        Alias.Text = Order.SelectedItem is BatteryDevice device ? aliases.GetValueOrDefault(device.Id) ?? "" : "";
+        selecting = false;
+    }
+
+    private void EditAlias(object sender, TextChangedEventArgs e)
+    {
+        if (selecting || Order.SelectedItem is not BatteryDevice device)
+            return;
+        string value = Alias.Text.Trim();
+        if (value.Length == 0)
+            aliases.Remove(device.Id);
+        else
+            aliases[device.Id] = value;
+    }
+
+    private void RecordDrag(object sender, MouseButtonEventArgs e)
+    {
+        dragStart = e.GetPosition(Order);
+        dragDevice = ItemAt(e.OriginalSource)?.Content as BatteryDevice;
+    }
+
+    private void StartDrag(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || dragDevice is null)
+            return;
+        var delta = e.GetPosition(Order) - dragStart;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+        var device = dragDevice;
+        dragDevice = null;
+        DragDrop.DoDragDrop(Order, device, DragDropEffects.Move);
+    }
+
+    private void Reorder(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(BatteryDevice)) is not BatteryDevice source ||
+            ItemAt(e.OriginalSource)?.Content is not BatteryDevice target)
+            return;
+        int from = order.IndexOf(source);
+        int to = order.IndexOf(target);
+        if (from < 0 || to < 0 || from == to)
+            return;
+        order.Move(from, to);
+        e.Handled = true;
+    }
+
+    private ListBoxItem? ItemAt(object source) => source is DependencyObject element
+        ? ItemsControl.ContainerFromElement(Order, element) as ListBoxItem : null;
+
+    private void MoveDeviceUp(object sender, RoutedEventArgs e) => MoveDevice(-1);
+    private void MoveDeviceDown(object sender, RoutedEventArgs e) => MoveDevice(1);
+    private void CancelSettings(object sender, RoutedEventArgs e) => Close();
+
+    private void MoveDevice(int offset)
+    {
+        int from = Order.SelectedIndex;
+        int to = from + offset;
+        if (from >= 0 && to >= 0 && to < order.Count)
+            order.Move(from, to);
+    }
+
+    private void SaveSettings(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(Expanded.Text, out int expanded) || !int.TryParse(Active.Text, out int active) ||
+            !int.TryParse(Idle.Text, out int idle) || !new PollingSettings(expanded, active, idle).IsValid())
+        {
+            ErrorMessage.Text = $"刷新间隔需为 {PollingSettings.MinimumSeconds}–{PollingSettings.MaximumSeconds} 秒的整数。";
+            return;
+        }
+
+        bool autoStart = AutoStart.IsChecked == true;
+        if (autoStart != config.AutoStart && !TrySetAutoStart(autoStart))
+        {
+            ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
+            return;
+        }
+
+        config.CurrentPet = (string)Pet.SelectedValue;
+        config.Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue);
+        config.Polling = new(expanded, active, idle);
+        int selectedRate = (int)Rate.SelectedValue;
+        config.FrameRate = selectedRate == Adaptive
+            ? config.FrameRate with { Mode = FrameMode.Adaptive, AdaptiveCeiling = (int)Ceiling.SelectedValue }
+            : new(FrameMode.Fixed, selectedRate, (int)Ceiling.SelectedValue);
+        config.Window = config.Window with { ScaleLevel = (ScaleLevel)Scale.SelectedValue };
+        config.AutoStart = autoStart;
+        var ordered = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToArray();
+        config.Devices.Order.Clear();
+        config.Devices.Order.AddRange(ordered);
+        config.Devices.Aliases.Clear();
+        foreach (var entry in aliases)
+            config.Devices.Aliases.Add(entry.Key, entry.Value);
+        apply();
+        Close();
+    }
+
+    internal static bool TrySetAutoStart(bool enabled)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (enabled)
+            {
+                string launch = App.LaunchCommand();
+                if (!string.Equals(key.GetValue(RunName) as string, launch, StringComparison.OrdinalIgnoreCase))
+                    key.SetValue(RunName, launch);
+            }
+            else
+                key.DeleteValue(RunName, throwOnMissingValue: false);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ConfigurationStore.Log("更新开机启动失败", error);
+            return false;
+        }
+    }
+}

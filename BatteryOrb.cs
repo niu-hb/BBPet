@@ -1,0 +1,118 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+
+namespace BBPet;
+
+internal sealed class BatteryOrb : FrameworkElement
+{
+    public const double Diameter = 46;
+    private const double RingRadius = 19;
+    private static readonly Point Center = new(Diameter / 2, Diameter / 2);
+    private static readonly Typeface Type = new(new FontFamily("Segoe UI"), FontStyles.Normal,
+        FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Brush Background = Brush("#192637");
+    private static readonly Brush Track = Brush("#435267");
+    private static readonly Brush High = Brush("#73E4AA");
+    private static readonly Brush Medium = Brush("#FFD681");
+    private static readonly Brush Low = Brush("#FF8D94");
+    private static readonly Brush Unknown = Brush("#AAB6C7");
+    private static readonly Brush Dim = Brush("#778395");
+    private static readonly Brush Aggregate = Brush("#88BAFF");
+    private readonly int? level;
+    private readonly Brush color;
+    private readonly string label;
+    private readonly bool animated;
+    private readonly bool critical;
+    private readonly bool offline;
+    private double seconds;
+
+    public BatteryOrb(BatteryDevice device)
+    {
+        level = device.Battery;
+        color = level is null ? Unknown : !device.Connected ? Dim :
+            level > 60 ? High : level >= 20 ? Medium : Low;
+        label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
+        animated = device.Connected && level is > 60 or < 20;
+        critical = level is < 20;
+        offline = !device.Connected;
+        ToolTip = $"{device.Name} · {device.Status}";
+        Width = Height = Diameter;
+        AutomationProperties();
+    }
+
+    public BatteryOrb(int overflow)
+    {
+        color = Aggregate;
+        label = $"+{overflow}";
+        ToolTip = $"另有 {overflow} 台设备，点击查看";
+        Width = Height = Diameter;
+        Cursor = System.Windows.Input.Cursors.Hand;
+        AutomationProperties();
+    }
+
+    public void Tick(double time)
+    {
+        if (!animated)
+            return;
+        seconds = time;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double pulse = animated ? (1 + Math.Sin(seconds * (critical ? 8 : 3))) / 2 : 0;
+        if (animated)
+        {
+            dc.PushOpacity(0.12 + pulse * 0.26);
+            dc.DrawEllipse(color, null, Center, Diameter / 2, Diameter / 2);
+            dc.Pop();
+        }
+
+        dc.DrawEllipse(Background, new Pen(Track, 2), Center, RingRadius, RingRadius);
+        if (level is >= 100)
+            dc.DrawEllipse(null, new Pen(color, 2.6), Center, RingRadius, RingRadius);
+        else if (level is > 0)
+            DrawArc(dc, level.Value, critical ? 0.65 + 0.35 * pulse : 1);
+
+        DrawCaption(dc, label, label.Length > 3 ? 11 : 14, offline ? Center.Y - 5 : Center.Y);
+        if (offline)
+            DrawCaption(dc, "未连接", 8, Center.Y + 6);
+    }
+
+    private void DrawCaption(DrawingContext dc, string text, double size, double centerY)
+    {
+        var caption = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            Type, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawText(caption, new Point(Center.X - caption.Width / 2, centerY - caption.Height / 2));
+    }
+
+    private void DrawArc(DrawingContext dc, int percent, double opacity)
+    {
+        double angle = 2 * Math.PI * percent / 100;
+        var end = new Point(Center.X + Math.Sin(angle) * RingRadius,
+            Center.Y - Math.Cos(angle) * RingRadius);
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(new Point(Center.X, Center.Y - RingRadius), false, false);
+            context.ArcTo(end, new Size(RingRadius, RingRadius), 0, percent > 50,
+                SweepDirection.Clockwise, true, false);
+        }
+        geometry.Freeze();
+        var pen = new Pen(color, 2.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        dc.PushOpacity(opacity);
+        dc.DrawGeometry(null, pen, geometry);
+        dc.Pop();
+    }
+
+    private void AutomationProperties() =>
+        System.Windows.Automation.AutomationProperties.SetName(this, (string)ToolTip);
+
+    private static Brush Brush(string color)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        brush.Freeze();
+        return brush;
+    }
+}

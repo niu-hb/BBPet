@@ -1,0 +1,151 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BBPet;
+
+internal enum ConnectionScope { AllPaired, ConnectedOnly }
+internal enum UnknownHandling { ShowAsUnknown, HideUnknown, HideUnknownIfDisconnected }
+internal enum FrameMode { Fixed, Adaptive }
+internal enum ScaleLevel { Small, Medium, Large }
+
+internal sealed record PetRegistration(string Id, string Name, string Path, bool Builtin);
+internal sealed record VisibilitySettings(ConnectionScope ConnectionScope = ConnectionScope.AllPaired,
+    UnknownHandling UnknownHandling = UnknownHandling.ShowAsUnknown);
+internal sealed record PollingSettings(int ExpandedIntervalSec = 10, int ActiveIntervalSec = 60, int IdleIntervalSec = 180)
+{
+    public const int MinimumSeconds = 1;
+    public const int MaximumSeconds = 3600;
+    public bool IsValid() => new[] { ExpandedIntervalSec, ActiveIntervalSec, IdleIntervalSec }
+        .All(x => x is >= MinimumSeconds and <= MaximumSeconds);
+}
+internal sealed record FrameSettings(FrameMode Mode = FrameMode.Fixed, int FixedValue = 60,
+    int AdaptiveCeiling = 60, int AdaptiveFloor = 30)
+{
+    public static readonly int[] Rates = [30, 45, 60];
+    public bool IsValid() => Rates.Contains(FixedValue) && Rates.Contains(AdaptiveCeiling) &&
+        AdaptiveFloor == Rates[0];
+}
+internal sealed record WindowSettings(double? X = null, double? Y = null,
+    ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false);
+internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30)
+{
+    public static LowBatterySettings Default => new([15, 10, 5]);
+}
+internal enum BatterySource { WindowsProperty, Gatt }
+internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null);
+internal sealed record AlertState(int LastAlertedThreshold, DateTimeOffset LastAlertTime,
+    Dictionary<int, DateTimeOffset> ThresholdTimes, bool Active = true);
+internal sealed class DeviceSettings
+{
+    public List<string> Order { get; init; } = [];
+    public Dictionary<string, string> Aliases { get; init; } = [];
+    public Dictionary<string, DeviceCache> Cache { get; init; } = [];
+}
+internal sealed class Configuration
+{
+    public int Version { get; init; } = 1;
+    public string CurrentPet { get; set; } = "cat";
+    public List<PetRegistration> Pets { get; set; } = [];
+    public VisibilitySettings Visibility { get; set; } = new();
+    public PollingSettings Polling { get; set; } = new();
+    public LowBatterySettings LowBattery { get; init; } = LowBatterySettings.Default;
+    public FrameSettings FrameRate { get; set; } = new();
+    public WindowSettings Window { get; set; } = new();
+    public DeviceSettings Devices { get; init; } = new();
+    public Dictionary<string, AlertState> AlertState { get; init; } = [];
+    public bool AutoStart { get; set; }
+    public bool FirstRunDone { get; set; }
+
+    public void Validate()
+    {
+        if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) || Pets is null ||
+            Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
+            Window is null || Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null ||
+            AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
+            LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||
+            LowBattery.ClearThreshold > 100 || LowBattery.CooldownMinutes <= 0 ||
+            Devices.Cache.Values.Any(x => x is null || x.LastBattery is < 0 or > 100) ||
+            AlertState.Values.Any(x => x?.ThresholdTimes is null))
+            throw new JsonException("配置值无效。");
+    }
+}
+
+internal sealed class ConfigurationStore
+{
+    private const long LogSizeLimit = 512 * 1024;
+    private static readonly object LogLock = new();
+    public static readonly string Root = Path.Combine(AppContext.BaseDirectory, "data");
+    private static readonly string ConfigPath = Path.Combine(Root, "config.json");
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+    };
+
+    public void Initialize()
+    {
+        Directory.CreateDirectory(Root);
+        string probe = Path.Combine(Root, Path.GetRandomFileName());
+        using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+    }
+
+    public Configuration Load()
+    {
+        try
+        {
+            using var stream = File.OpenRead(ConfigPath);
+            var config = JsonSerializer.Deserialize<Configuration>(stream, Json) ?? throw new JsonException();
+            config.Validate();
+            return config;
+        }
+        catch (FileNotFoundException) { return new(); }
+        catch (DirectoryNotFoundException) { return new(); }
+        catch (JsonException error)
+        {
+            Log("配置无效，使用默认值", error);
+            try { File.Move(ConfigPath, ConfigPath + $".invalid-{DateTime.UtcNow:yyyyMMddHHmmssfff}"); }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            { Log("备份配置失败", failure); }
+            return new();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Log("读取配置失败", error);
+            return new();
+        }
+    }
+
+    public void Save(Configuration config)
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            string temp = ConfigPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(config, Json));
+            File.Move(temp, ConfigPath, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { Log("保存配置失败", error); }
+    }
+
+    public static void Log(string message, Exception? error = null)
+    {
+        lock (LogLock)
+        {
+            try
+            {
+                string folder = Path.Combine(Root, "logs");
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, "bbpet.log");
+                if (File.Exists(path) && new FileInfo(path).Length >= LogSizeLimit)
+                    File.Move(path, Path.Combine(folder, "bbpet.previous.log"), overwrite: true);
+                File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message} {error}{Environment.NewLine}");
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            { System.Diagnostics.Trace.TraceError(failure.ToString()); }
+        }
+    }
+}
