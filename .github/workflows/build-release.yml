@@ -28,7 +28,10 @@ jobs:
 
       - name: Build and package
         shell: pwsh
-        run: ./scripts/Publish-Portable.ps1
+        run: |
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/Publish-Portable.ps1
 
       - name: Upload portable package
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

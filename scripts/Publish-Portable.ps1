@@ -3,7 +3,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$projectFile = Join-Path $PSScriptRoot '..\BBPet.csproj'
+$projectDirectory = Split-Path -Parent $PSScriptRoot
+$projectFile = Join-Path $projectDirectory 'BBPet.csproj'
 $destination = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 $packageName = 'BBPet-win-x64'
 $zipName = "$packageName.zip"
@@ -11,6 +12,8 @@ $staging = Join-Path $destination ('.bbpet-build-' + [Guid]::NewGuid().ToString(
 $publishPath = Join-Path $staging $packageName
 New-Item -ItemType Directory -Path $staging | Out-Null
 
+# The CLI resolves global.json from the working directory.
+Push-Location -LiteralPath $projectDirectory
 try {
     dotnet restore $projectFile --locked-mode
     if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed ($LASTEXITCODE)." }
@@ -29,6 +32,7 @@ try {
     [IO.File]::Move($checksum, (Join-Path $destination "$zipName.sha256"), $true)
 }
 finally {
+    Pop-Location
     $resolved = (Resolve-Path -LiteralPath $staging).Path
     if ($resolved -eq $staging -and (Split-Path -Parent $resolved) -eq $destination) {
         Remove-Item -LiteralPath $resolved -Recurse -Force

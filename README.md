@@ -30,6 +30,7 @@ BBPet 是一个 Windows 11 x64 桌面宠物，用来查看蓝牙设备的电量�
 ## 本地构建
 
 使用 Windows x64、PowerShell 7 和 .NET 10 SDK。打包还需要与 SDK 匹配的 .NET 10 桌面运行时。
+`global.json` 会在已安装的稳定版 .NET 10 SDK 中选择最新版本。
 
 ```powershell
 dotnet restore --locked-mode
