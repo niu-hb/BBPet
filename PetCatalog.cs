@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace BBPet;
@@ -96,7 +97,38 @@ internal sealed class PetCatalog
     {
         var images = FrameFiles(entry.File).ToDictionary(file => file,
             file => LoadFrame(entry.Registration, file), StringComparer.OrdinalIgnoreCase);
-        return new(entry.File, images);
+        return new(entry.File, images, ReadVisibleBounds(images.Values));
+    }
+
+    private static Rect ReadVisibleBounds(IEnumerable<BitmapSource> frames)
+    {
+        var first = frames.First();
+        int width = first.PixelWidth;
+        int height = first.PixelHeight;
+        const int BytesPerPixel = 4;
+        int stride = checked(width * BytesPerPixel);
+        var pixels = new byte[checked(stride * height)];
+        int left = width, top = height, right = -1, bottom = -1;
+        // Use every frame so the window stays the same size during an animation.
+        foreach (var frame in frames)
+        {
+            BitmapSource bitmap = frame.Format == PixelFormats.Bgra32 ? frame
+                : new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            bitmap.CopyPixels(pixels, stride, 0);
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    if (pixels[y * stride + x * BytesPerPixel + BytesPerPixel - 1] == 0)
+                        continue;
+                    left = Math.Min(left, x);
+                    top = Math.Min(top, y);
+                    right = Math.Max(right, x);
+                    bottom = Math.Max(bottom, y);
+                }
+            }
+        }
+        return right < 0 ? new Rect(0, 0, width, height) : new Rect(left, top, right - left + 1, bottom - top + 1);
     }
 
     private static Size ReadSize(PetRegistration registration, string file)
@@ -135,7 +167,7 @@ internal sealed record PetPoint(double X, double Y);
 internal sealed record PetAnimation(string[] Frames, bool Loop);
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
     Dictionary<string, PetAnimation> Animations);
-internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images)
+internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds)
 {
     public BitmapSource Frame(string animation, double seconds)
     {

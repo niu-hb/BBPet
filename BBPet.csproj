@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <ApplicationIcon>Assets\bbpet.ico</ApplicationIcon>
+    <!-- The SDK's GitHub Source Link provider rejects SHA-256 Git revision IDs. -->
+    <EnableSourceLink>false</EnableSourceLink>
     <DefaultItemExcludes>$(DefaultItemExcludes);dist\**</DefaultItemExcludes>
     <PublishProfile Condition="'$(_IsPublishing)' == 'true' and '$(PublishProfile)' == ''">Portable</PublishProfile>
   </PropertyGroup>

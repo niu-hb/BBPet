@@ -55,7 +55,6 @@ internal sealed class Configuration
     public DeviceSettings Devices { get; init; } = new();
     public Dictionary<string, AlertState> AlertState { get; init; } = [];
     public bool AutoStart { get; set; }
-    public bool FirstRunDone { get; set; }
 
     public void Validate()
     {
@@ -75,7 +74,8 @@ internal sealed class ConfigurationStore
 {
     private const long LogSizeLimit = 512 * 1024;
     private static readonly object LogLock = new();
-    public static readonly string Root = Path.Combine(AppContext.BaseDirectory, "data");
+    public static readonly string Root = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "BBPet");
     private static readonly string ConfigPath = Path.Combine(Root, "config.json");
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -90,16 +90,14 @@ internal sealed class ConfigurationStore
         Directory.CreateDirectory(Root);
         string probe = Path.Combine(Root, Path.GetRandomFileName());
         using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+        PortableDataImport.Run(Path.Combine(AppContext.BaseDirectory, "data"), Root);
     }
 
     public Configuration Load()
     {
         try
         {
-            using var stream = File.OpenRead(ConfigPath);
-            var config = JsonSerializer.Deserialize<Configuration>(stream, Json) ?? throw new JsonException();
-            config.Validate();
-            return config;
+            return ReadValidated(ConfigPath);
         }
         catch (FileNotFoundException) { return new(); }
         catch (DirectoryNotFoundException) { return new(); }
@@ -116,6 +114,14 @@ internal sealed class ConfigurationStore
             Log("读取配置失败", error);
             return new();
         }
+    }
+
+    internal static Configuration ReadValidated(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var config = JsonSerializer.Deserialize<Configuration>(stream, Json) ?? throw new JsonException();
+        config.Validate();
+        return config;
     }
 
     public void Save(Configuration config)

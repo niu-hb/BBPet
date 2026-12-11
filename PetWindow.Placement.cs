@@ -1,0 +1,136 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace BBPet;
+
+internal sealed partial class PetWindow
+{
+    private void Place()
+    {
+        var work = SystemParameters.WorkArea;
+        const double Margin = 12;
+        origin = new(config.Window.X ?? work.Right - sprite.Right * scale - Margin,
+            config.Window.Y ?? work.Bottom - sprite.Bottom * scale - Margin);
+        origin = PetLayout.ClampPet(origin, sprite, scale, Desktop);
+        placed = true;
+        UpdateViewport();
+    }
+
+    private static Rect Desktop => new(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+        SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+
+    private Rect ScreenInScene
+    {
+        get
+        {
+            Rect desktop = Desktop;
+            return new((desktop.Left - origin.X) / scale, (desktop.Top - origin.Y) / scale,
+                desktop.Width / scale, desktop.Height / scale);
+        }
+    }
+
+    private void UpdateViewport()
+    {
+        Rect bounds = sprite;
+        foreach (var (_, position) in orbs.Values)
+            bounds.Union(PetLayout.OrbBounds(position));
+        if (aggregate is not null)
+            bounds.Union(PetLayout.OrbBounds(aggregatePosition));
+        if (moving is not null)
+        {
+            bounds.Union(PetLayout.OrbBounds(movingOrigin));
+            bounds.Union(PetLayout.OrbBounds(Mouth));
+        }
+        if (badge.Text.Length > 0)
+        {
+            badge.Measure(new Size(SceneWidth, SceneHeight));
+            Point marker = new(sprite.Right - badge.DesiredSize.Width, sprite.Top);
+            PlaceElement(badge, marker);
+            bounds.Union(new Rect(marker, badge.DesiredSize));
+        }
+        if (bubble.Visibility == Visibility.Visible)
+        {
+            Rect screen = ScreenInScene;
+            bubble.Measure(new Size(screen.Width, SceneHeight));
+            double y = bounds.Top - bubble.DesiredSize.Height - PetLayout.ContentGap;
+            if (y < screen.Top && screen.Bottom - bounds.Bottom > bounds.Top - screen.Top)
+                y = bounds.Bottom + PetLayout.ContentGap;
+            Point label = new(PetLayout.FitX(sprite.Left + sprite.Width / 2, bubble.DesiredSize.Width, screen), y);
+            PlaceElement(bubble, label);
+            bounds.Union(new Rect(label, bubble.DesiredSize));
+        }
+        bounds.Inflate(PetLayout.Padding, PetLayout.Padding);
+        windowBounds = bounds;
+        Canvas.SetLeft(scene, -bounds.Left * scale);
+        Canvas.SetTop(scene, -bounds.Top * scale);
+        Width = bounds.Width * scale;
+        Height = bounds.Height * scale;
+        PositionWindow();
+    }
+
+    private static void PlaceElement(UIElement element, Point position)
+    {
+        Canvas.SetLeft(element, position.X);
+        Canvas.SetTop(element, position.Y);
+    }
+
+    private void PositionWindow()
+    {
+        if (!placed)
+            return;
+        Left = origin.X + windowBounds.Left * scale;
+        Top = origin.Y + windowBounds.Top * scale;
+    }
+
+    private void OnPress(object sender, MouseButtonEventArgs e)
+    {
+        if (!image.CaptureMouse())
+            return;
+        press = (DesktopPointer(e), e.ClickCount == 1);
+        dragOrigin = origin;
+        e.Handled = true;
+    }
+
+    private void OnDrag(object sender, MouseEventArgs e)
+    {
+        if (press is not { } gesture || e.LeftButton != MouseButtonState.Pressed)
+            return;
+        var delta = DesktopPointer(e) - gesture.Start;
+        if (!dragging && Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+        dragging = true;
+        origin = PetLayout.ClampPet(dragOrigin + delta, sprite, scale, Desktop);
+        PositionWindow();
+    }
+
+    private void OnRelease(object sender, MouseButtonEventArgs e)
+    {
+        if (press is not { } gesture)
+            return;
+        bool clicked = gesture.IsFirstClick && !dragging;
+        EndDrag();
+        image.ReleaseMouseCapture();
+        if (clicked)
+            Advance();
+        e.Handled = true;
+    }
+
+    private Point DesktopPointer(MouseEventArgs e) =>
+        PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(PointToScreen(e.GetPosition(this)));
+
+    private void EndDrag()
+    {
+        press = null;
+        if (!dragging)
+            return;
+        dragging = false;
+        if (IsExpanded)
+            BuildOrbits();
+        else
+            UpdateViewport();
+        config.Window = config.Window with { X = origin.X, Y = origin.Y };
+        save();
+    }
+}

@@ -1,139 +1,236 @@
 <Window x:Class="BBPet.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="蓝电兽 · 设置" Width="520" Height="665" MinHeight="480" MinWidth="480"
-        WindowStartupLocation="CenterScreen" Background="#F7F8FC" Foreground="#243349"
-        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13">
+        Title="蓝电兽 · 设置" Width="740" Height="540" MinWidth="620" MinHeight="440"
+        WindowStartupLocation="CenterScreen" Background="#F5F8FC" Foreground="#24344B"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="12">
     <Window.Resources>
         <Style TargetType="ComboBox">
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="7,4" />
-            <Setter Property="Margin" Value="0,3,0,8" />
+            <Setter Property="Margin" Value="0,4,0,12" />
         </Style>
         <Style TargetType="TextBox">
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="7,4" />
         </Style>
         <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="10,3" />
+        </Style>
+        <Style TargetType="ScrollViewer" x:Key="SettingsPage">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="Padding" Value="0,0,5,0" />
+            <Setter Property="Focusable" Value="False" />
         </Style>
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#DFE5EF" />
+            <Setter Property="BorderBrush" Value="#DFE7F2" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="15" />
-            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
         <Style x:Key="Heading" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabSurface" CornerRadius="7" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="TabCaption" ContentSource="Header" RecognizesAccessKey="True"
+                                              TextElement.Foreground="#425674" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="#EDF3FB" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabSurface" Property="Background" Value="#E0EDFE" />
+                                <Setter TargetName="TabCaption" Property="TextElement.Foreground" Value="#174A91" />
+                                <Setter TargetName="TabCaption" Property="TextElement.FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="#6A9CDC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
-    <DockPanel Margin="22,18">
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <TextBlock x:Name="ErrorMessage" Foreground="#AA3342" TextWrapping="Wrap" Margin="0,0,0,6" />
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <Button MinWidth="76" Click="CancelSettings" Content="取消" />
-                <Button MinWidth="90" Margin="8,0,0,0" Background="#235DAA" Foreground="White"
-                        BorderBrush="#235DAA" IsDefault="True" Click="SaveSettings" Content="保存设置" />
+    <DockPanel Margin="18,16">
+        <Border DockPanel.Dock="Bottom" BorderBrush="#DFE7F2" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <StackPanel>
+                <TextBlock x:Name="ErrorMessage" Foreground="#A52F40" TextWrapping="Wrap" />
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                    <Button MinWidth="76" Click="CancelSettings" Content="取消" />
+                    <Button MinWidth="90" Margin="8,0,0,0" Background="#235DAA" Foreground="White"
+                            BorderBrush="#235DAA" IsDefault="True" Click="SaveSettings" Content="保存设置" />
+                </StackPanel>
             </StackPanel>
-        </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,7,0">
-                <Border Style="{StaticResource Card}">
+        </Border>
+        <TabControl TabStripPlacement="Left" SelectedIndex="0" Margin="0,0,0,12" KeyboardNavigation.TabNavigation="Local">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="128" />
+                            <ColumnDefinition Width="15" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="#FBFDFF" BorderBrush="#DFE7F2" BorderThickness="1"
+                                CornerRadius="10" Padding="7">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="2"
+                                          ContentSource="SelectedContent" />
+                    </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabItem Header="宠物外观">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <TextBlock Text="宠物" Style="{StaticResource Heading}" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="14" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Text="形象与尺寸" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=Pet}" Content="形象" Padding="0" />
                                 <ComboBox x:Name="Pet" DisplayMemberPath="Name" SelectedValuePath="Id" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
                                 <Label Target="{Binding ElementName=Scale}" Content="大小" Padding="0" />
                                 <ComboBox x:Name="Scale" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="打开形象目录" Click="OpenPets" />
+                                    <Button Content="重新扫描" Click="ScanPets" Margin="7,0,0,0" />
+                                </StackPanel>
                             </StackPanel>
-                        </Grid>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="打开形象目录" Click="OpenPets" />
-                            <Button Content="重新扫描" Click="ScanPets" Margin="7,0,0,0" />
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="动画" Style="{StaticResource Heading}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="14" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <Label Target="{Binding ElementName=Rate}" Content="帧率" Padding="0" />
+                                        <ComboBox x:Name="Rate" SelectionChanged="UpdateCeiling" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Target="{Binding ElementName=Ceiling}" Content="自适应上限" Padding="0" />
+                                        <ComboBox x:Name="Ceiling" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="蓝牙设备">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="显示规则" Style="{StaticResource Heading}" />
+                                <Label Target="{Binding ElementName=Scope}" Content="连接范围" Padding="0" />
+                                <ComboBox x:Name="Scope" />
+                                <Label Target="{Binding ElementName=Unknown}" Content="读不到电量时" Padding="0" />
+                                <ComboBox x:Name="Unknown" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Label Target="{Binding ElementName=Order}" Content="设备顺序（拖动调整）"
+                                       Padding="0" Margin="0,0,0,6" FontWeight="SemiBold" />
+                                <ListBox x:Name="Order" MinHeight="52" MaxHeight="125" DisplayMemberPath="Name" AllowDrop="True"
+                                         PreviewMouseLeftButtonDown="RecordDrag" PreviewMouseMove="StartDrag"
+                                         Drop="Reorder" SelectionChanged="SelectDevice" AutomationProperties.Name="设备顺序" />
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Label Target="{Binding ElementName=Alias}" Content="设备别名" Padding="0,6,8,0" />
+                                    <TextBox x:Name="Alias" Grid.Column="1" MaxLength="60" TextChanged="EditAlias" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                                        <Button Content="上移" Click="MoveDeviceUp" />
+                                        <Button Content="下移" Click="MoveDeviceDown" Margin="4,0,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="PollingTab" Header="刷新间隔">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
+                    <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="电量刷新间隔（秒）" Style="{StaticResource Heading}" />
+                            <UniformGrid Columns="3">
+                                <StackPanel Margin="0,0,8,0">
+                                    <Label Target="{Binding ElementName=Expanded}" Content="展开时" Padding="0,0,0,4" />
+                                    <TextBox x:Name="Expanded" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,8,0">
+                                    <Label Target="{Binding ElementName=Active}" Content="活跃待机" Padding="0,0,0,4" />
+                                    <TextBox x:Name="Active" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <Label Target="{Binding ElementName=Idle}" Content="长时间无操作" Padding="0,0,0,4" />
+                                    <TextBox x:Name="Idle" />
+                                </StackPanel>
+                            </UniformGrid>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}">
+                    </Border>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="StartupTab" Header="开机自启">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
+                    <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                        <CheckBox x:Name="AutoStart" Content="登录 Windows 时自动启动 BBPet" Padding="6,0,0,0" />
+                    </Border>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="HelpTab" Header="帮助">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <TextBlock Text="蓝牙设备" Style="{StaticResource Heading}" />
-                        <Label Target="{Binding ElementName=Scope}" Content="连接范围" Padding="0" />
-                        <ComboBox x:Name="Scope" />
-                        <Label Target="{Binding ElementName=Unknown}" Content="读不到电量时" Padding="0" />
-                        <ComboBox x:Name="Unknown" />
-                        <Label Target="{Binding ElementName=Order}" Content="设备顺序（拖动调整）" Padding="0,4" />
-                        <ListBox x:Name="Order" MinHeight="52" MaxHeight="140" DisplayMemberPath="Name" AllowDrop="True"
-                                 PreviewMouseLeftButtonDown="RecordDrag" PreviewMouseMove="StartDrag"
-                                 Drop="Reorder" SelectionChanged="SelectDevice" AutomationProperties.Name="设备顺序" />
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Label Target="{Binding ElementName=Alias}" Content="设备别名" Padding="0,5,8,0" />
-                            <TextBox x:Name="Alias" Grid.Column="1" MaxLength="60" TextChanged="EditAlias" />
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                                <Button Content="上移" Click="MoveDeviceUp" />
-                                <Button Content="下移" Click="MoveDeviceDown" Margin="4,0,0,0" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <TextBlock Text="刷新间隔（秒）" Style="{StaticResource Heading}" />
-                        <UniformGrid Columns="3">
-                            <StackPanel Margin="0,0,7,0">
-                                <Label Target="{Binding ElementName=Expanded}" Content="展开时" Padding="0,0,0,3" />
-                                <TextBox x:Name="Expanded" />
-                            </StackPanel>
-                            <StackPanel Margin="0,0,7,0">
-                                <Label Target="{Binding ElementName=Active}" Content="活跃待机" Padding="0,0,0,3" />
-                                <TextBox x:Name="Active" />
-                            </StackPanel>
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <Label Target="{Binding ElementName=Idle}" Content="长时间无操作" Padding="0,0,0,3" />
-                                <TextBox x:Name="Idle" />
+                                <TextBlock Text="操作宠物" Style="{StaticResource Heading}" />
+                                <TextBlock Text="单击宠物展开电量球，再单击一次播放进食动画。拖动宠物可调整位置。"
+                                           TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <TextBlock Text="右键宠物或托盘图标可刷新、打开设置或退出。双击托盘图标可显示宠物。"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
-                        </UniformGrid>
-                    </StackPanel>
-                </Border>
-                <Border Style="{StaticResource Card}">
-                    <StackPanel>
-                        <TextBlock Text="动画与启动" Style="{StaticResource Heading}" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="14" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <Label Target="{Binding ElementName=Rate}" Content="帧率" Padding="0" />
-                                <ComboBox x:Name="Rate" SelectionChanged="UpdateCeiling" />
+                                <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
+                                <TextBlock Text="优先读取 Windows 设备电量属性。读不到时，尝试读取已连接 BLE 设备的标准电池服务。问号表示当前没有可用的电量读数。"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <Label Target="{Binding ElementName=Ceiling}" Content="自适应上限" Padding="0" />
-                                <ComboBox x:Name="Ceiling" />
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="自定义形象" Style="{StaticResource Heading}" />
+                                <TextBlock Text="把形象文件夹放入 %AppData%\BBPet\pets，再在「宠物外观」中选择。"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
-                        </Grid>
-                        <CheckBox x:Name="AutoStart" Content="随 Windows 启动" Margin="0,5,0,0" />
+                        </Border>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </Window>

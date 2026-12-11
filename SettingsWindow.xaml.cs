@@ -49,7 +49,7 @@ public partial class SettingsWindow : Window
         Expanded.Text = config.Polling.ExpandedIntervalSec.ToString();
         Active.Text = config.Polling.ActiveIntervalSec.ToString();
         Idle.Text = config.Polling.IdleIntervalSec.ToString();
-        AutoStart.IsChecked = config.AutoStart;
+        UpdateAutoStartSelection();
         Order.ItemsSource = order;
         Alias.IsEnabled = false;
         StartWatchingPets();
@@ -226,6 +226,7 @@ public partial class SettingsWindow : Window
         if (!int.TryParse(Expanded.Text, out int expanded) || !int.TryParse(Active.Text, out int active) ||
             !int.TryParse(Idle.Text, out int idle) || !new PollingSettings(expanded, active, idle).IsValid())
         {
+            PollingTab.IsSelected = true;
             ErrorMessage.Text = $"刷新间隔需为 {PollingSettings.MinimumSeconds}–{PollingSettings.MaximumSeconds} 秒的整数。";
             return;
         }
@@ -233,6 +234,7 @@ public partial class SettingsWindow : Window
         bool autoStart = AutoStart.IsChecked == true;
         if (autoStart != config.AutoStart && !TrySetAutoStart(autoStart))
         {
+            StartupTab.IsSelected = true;
             ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
             return;
         }
@@ -256,7 +258,11 @@ public partial class SettingsWindow : Window
         Close();
     }
 
-    internal static bool TrySetAutoStart(bool enabled)
+    internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;
+
+    internal void OpenHelp() => HelpTab.IsSelected = true;
+
+    internal static bool TrySetAutoStart(bool enabled, bool preserveExisting = false)
     {
         try
         {
@@ -264,7 +270,9 @@ public partial class SettingsWindow : Window
             if (enabled)
             {
                 string launch = App.LaunchCommand();
-                if (!string.Equals(key.GetValue(RunName) as string, launch, StringComparison.OrdinalIgnoreCase))
+                string? existing = key.GetValue(RunName) as string;
+                if ((!preserveExisting || string.IsNullOrEmpty(existing)) &&
+                    !string.Equals(existing, launch, StringComparison.OrdinalIgnoreCase))
                     key.SetValue(RunName, launch);
             }
             else

@@ -7,7 +7,7 @@ using System.Windows.Media;
 
 namespace BBPet;
 
-internal sealed class PetWindow : Window
+internal sealed partial class PetWindow : Window
 {
     private enum Stage { Idle, Expanded, Eating, Burping }
     private const double SceneWidth = 424;
@@ -17,17 +17,14 @@ internal sealed class PetWindow : Window
     private const double BurpFadeSeconds = 0.35;
     private const double AlertSeconds = 3;
     private const double MinimumEatSeconds = 0.55;
-    private const double InnerRadius = 82;
-    private const double OuterRadius = 137;
-    private const int PerRing = 6;
-    private const int VisibleLimit = 2 * PerRing;
-    private static readonly Point Orbit = new(212, 190);
+    private const int VisibleLimit = PetLayout.VisibleDeviceLimit;
     private static readonly Point Feet = new(212, 315);
     private static readonly Point Mouth = new(212, 260);
 
     private readonly Configuration config;
     private readonly Action save;
     private readonly Action refresh;
+    private readonly Canvas viewport = new() { ClipToBounds = true };
     private readonly Canvas scene = new() { Width = SceneWidth, Height = SceneHeight };
     private readonly Image image = new() { Cursor = Cursors.Hand, Stretch = Stretch.Fill };
     private readonly TextBlock speech = new() { FontSize = 13, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
@@ -51,7 +48,14 @@ internal sealed class PetWindow : Window
     private int alertThreshold;
     private int eatingIndex;
     private Point movingOrigin;
-    private Point? press;
+    private Point aggregatePosition;
+    private (Point Start, bool IsFirstClick)? press;
+    private Point dragOrigin;
+    private Point origin;
+    private Rect sprite;
+    private Rect windowBounds;
+    private double scale;
+    private bool dragging;
     private bool subscribed;
     private bool placed;
     private TimeSpan? lastRendering;
@@ -65,12 +69,17 @@ internal sealed class PetWindow : Window
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
+#if DEBUG
+        Background = new SolidColorBrush(Color.FromArgb(96, 48, 123, 211));
+#else
         Background = Brushes.Transparent;
+#endif
         Topmost = true;
         ShowInTaskbar = false;
         Title = "蓝电兽 BBPet";
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Content = new Viewbox { Child = scene, Stretch = Stretch.Uniform };
+        viewport.Children.Add(scene);
+        Content = viewport;
 
         bubble = new Border
         {
@@ -85,14 +94,11 @@ internal sealed class PetWindow : Window
         scene.Children.Add(badge);
         Panel.SetZIndex(bubble, 4);
         Panel.SetZIndex(badge, 3);
-        Canvas.SetTop(bubble, 8);
-        Canvas.SetTop(badge, 166);
-        Canvas.SetLeft(badge, 204);
 
         image.MouseLeftButtonDown += OnPress;
         image.MouseMove += OnDrag;
         image.MouseLeftButtonUp += OnRelease;
-        image.LostMouseCapture += (_, _) => press = null;
+        image.LostMouseCapture += (_, _) => EndDrag();
         IsVisibleChanged += (_, _) => SubscribeRendering();
         Loaded += (_, _) => Place();
         Closed += (_, _) => UnsubscribeRendering();
@@ -104,16 +110,23 @@ internal sealed class PetWindow : Window
     public void ApplySettings(PetDefinition definition)
     {
         pet = definition;
-        double scale = config.Window.ScaleLevel switch { ScaleLevel.Small => 0.8, ScaleLevel.Large => 1.2, _ => 1 };
+        scale = config.Window.ScaleLevel switch { ScaleLevel.Small => 0.8, ScaleLevel.Large => 1.2, _ => 1 };
         var work = SystemParameters.WorkArea;
         scale = Math.Min(scale, Math.Min(work.Width / SceneWidth, work.Height / SceneHeight));
-        Width = SceneWidth * scale;
-        Height = SceneHeight * scale;
+        scene.RenderTransform = new ScaleTransform(scale, scale);
+        var frame = pet.Frame("idle", 0);
+        double factor = BodyHeight * pet.Config.ScaleBase / frame.PixelHeight;
+        Point imageOrigin = Feet - pet.Offset(frame, BodyHeight * pet.Config.ScaleBase);
+        sprite = new Rect(imageOrigin + (Vector)pet.VisibleBounds.TopLeft * factor,
+            new Size(pet.VisibleBounds.Width * factor, pet.VisibleBounds.Height * factor));
         if (placed)
-            ClampPosition();
+            origin = PetLayout.ClampPet(origin, sprite, scale, Desktop);
         clock.Reset(config.FrameRate, Now);
         RenderPet(Now);
         UpdateDevices(allDevices, bluetooth);
+        if (IsExpanded)
+            BuildOrbits();
+        UpdateViewport();
     }
 
     private double Now => time.Elapsed.TotalSeconds;
@@ -153,6 +166,7 @@ internal sealed class PetWindow : Window
         alerts.Clear();
         ClearOrbits();
         UpdateDevices(allDevices, bluetooth);
+        UpdateViewport();
     }
 
     private void Advance()
@@ -186,16 +200,19 @@ internal sealed class PetWindow : Window
     {
         bool reopen = overflow.IsOpen;
         ClearOrbits();
-        int inner = Math.Min(visible.Length, PerRing);
+        int total = Math.Min(visible.Length, VisibleLimit + 1);
+        var positions = PetLayout.DevicePositions(sprite, ScreenInScene, total);
         for (int i = 0; i < Math.Min(visible.Length, VisibleLimit); i++)
         {
-            var position = i < PerRing ? OrbitPoint(i, inner, InnerRadius, 0) :
-                OrbitPoint(i - PerRing, PerRing, OuterRadius, Math.PI / PerRing);
+            var position = positions[i];
             var orb = new BatteryOrb(visible[i]);
             orbs.Add(visible[i].Id, (orb, position));
             Attach(orb, position);
         }
+        if (total > VisibleLimit)
+            aggregatePosition = positions[VisibleLimit];
         UpdateAggregate(visible.Length - VisibleLimit);
+        UpdateViewport();
         if (reopen && aggregate is not null)
             ShowOverflow();
     }
@@ -214,16 +231,8 @@ internal sealed class PetWindow : Window
                 ShowOverflow();
             e.Handled = true;
         };
-        Attach(aggregate, AggregatePosition());
+        Attach(aggregate, aggregatePosition);
     }
-
-    private static Point OrbitPoint(int index, int count, double radius, double offset)
-    {
-        double angle = Math.Tau * index / count + offset;
-        return new(Orbit.X + Math.Sin(angle) * radius, Orbit.Y - Math.Cos(angle) * radius);
-    }
-
-    private static Point AggregatePosition() => OrbitPoint(0, PerRing, OuterRadius, 0);
 
     private void Attach(BatteryOrb orb, Point position)
     {
@@ -285,12 +294,13 @@ internal sealed class PetWindow : Window
         else
         {
             moving = new BatteryOrb(current);
-            movingOrigin = AggregatePosition();
+            movingOrigin = aggregatePosition;
             UpdateAggregate(visible.Length - eatingIndex - 1);
             Attach(moving, movingOrigin);
         }
         Panel.SetZIndex(moving, 3);
         UpdateLabels(start);
+        UpdateViewport();
     }
 
     private void Render(object? sender, EventArgs e)
@@ -321,6 +331,7 @@ internal sealed class PetWindow : Window
             if (alertText is not null)
                 alertUntil = now + AlertSeconds;
             UpdateDevices(allDevices, bluetooth);
+            UpdateViewport();
         }
 
         double duration = Math.Max(MinimumEatSeconds, pet.Duration("eat"));
@@ -335,6 +346,7 @@ internal sealed class PetWindow : Window
                 stage = Stage.Burping;
                 stageStart = next;
                 ClearOrbits();
+                UpdateViewport();
             }
             else
                 BeginBite(next);
@@ -383,7 +395,9 @@ internal sealed class PetWindow : Window
         }
 
         bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery is < 20);
-        badge.Text = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
+        string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
+        bool markerChanged = badge.Text != marker;
+        badge.Text = marker;
         badge.Foreground = low ? Brushes.OrangeRed : Brushes.SlateGray;
         string? text = stage switch
         {
@@ -396,14 +410,13 @@ internal sealed class PetWindow : Window
 
         double opacity = stage == Stage.Burping ? Math.Clamp((BurpSeconds - now + stageStart) / BurpFadeSeconds, 0, 1) : 1;
         bubble.Opacity = opacity;
-        if (text == speech.Text && bubble.Visibility == Visibility.Visible)
-            return;
-        speech.Text = text ?? "";
-        bubble.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        if (text is null)
-            return;
-        bubble.Measure(new Size(SceneWidth, SceneHeight));
-        Canvas.SetLeft(bubble, (SceneWidth - bubble.DesiredSize.Width) / 2);
+        bool showBubble = text is not null;
+        if (markerChanged || (text ?? "") != speech.Text || showBubble != (bubble.Visibility == Visibility.Visible))
+        {
+            speech.Text = text ?? "";
+            bubble.Visibility = showBubble ? Visibility.Visible : Visibility.Collapsed;
+            UpdateViewport();
+        }
     }
 
     private string? StatusMessage() => bluetooth switch
@@ -437,53 +450,5 @@ internal sealed class PetWindow : Window
             return;
         CompositionTarget.Rendering -= Render;
         subscribed = false;
-    }
-
-    private void Place()
-    {
-        var work = SystemParameters.WorkArea;
-        const double Margin = 12;
-        Left = config.Window.X ?? work.Right - Width - Margin;
-        Top = config.Window.Y ?? work.Bottom - Height - Margin;
-        placed = true;
-        ClampPosition();
-    }
-
-    private void ClampPosition()
-    {
-        var work = SystemParameters.WorkArea;
-        Left = Math.Clamp(Left, work.Left, Math.Max(work.Left, work.Right - Width));
-        Top = Math.Clamp(Top, work.Top, Math.Max(work.Top, work.Bottom - Height));
-    }
-
-    private void OnPress(object sender, MouseButtonEventArgs e)
-    {
-        press = e.GetPosition(this);
-        image.CaptureMouse();
-        e.Handled = true;
-    }
-
-    private void OnDrag(object sender, MouseEventArgs e)
-    {
-        if (press is not Point start || e.LeftButton != MouseButtonState.Pressed)
-            return;
-        var delta = e.GetPosition(this) - start;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
-            return;
-        image.ReleaseMouseCapture();
-        DragMove();
-        ClampPosition();
-        config.Window = config.Window with { X = Left, Y = Top };
-        save();
-    }
-
-    private void OnRelease(object sender, MouseButtonEventArgs e)
-    {
-        if (press is null)
-            return;
-        image.ReleaseMouseCapture();
-        Advance();
-        e.Handled = true;
     }
 }
