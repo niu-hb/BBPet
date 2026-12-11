@@ -9,11 +9,11 @@ namespace BBPet;
 
 internal sealed class PetCatalog
 {
-    private const string DefaultPet = "cat";
+    internal const string DefaultPet = "mecha";
     private static readonly PetRegistration[] Builtins =
     [
-        new(DefaultPet, "橘猫", "Assets/Pets/cat", true),
-        new("mouse", "仓鼠", "Assets/Pets/mouse", true)
+        new(DefaultPet, "机甲猫", "Assets/Pets/mecha", true),
+        new("fox", "机甲狐", "Assets/Pets/fox", true)
     ];
     private readonly Dictionary<string, (PetRegistration Registration, PetFile File)> definitions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -38,10 +38,9 @@ internal sealed class PetCatalog
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ConfigurationStore.Log("扫描自定义形象失败", error); }
         Available = available;
-        config.Pets = [.. available];
         if (!definitions.ContainsKey(config.CurrentPet))
         {
-            ConfigurationStore.Log("当前形象无法加载，使用橘猫");
+            ConfigurationStore.Log("当前形象无法加载，使用机甲猫");
             config.CurrentPet = DefaultPet;
         }
     }
@@ -53,7 +52,7 @@ internal sealed class PetCatalog
         try { return loaded = LoadDefinition(definitions[config.CurrentPet]); }
         catch (Exception error) when (config.CurrentPet != DefaultPet && IsAssetError(error))
         {
-            ConfigurationStore.Log($"形象 {config.CurrentPet} 的帧解码失败，使用橘猫", error);
+            ConfigurationStore.Log($"形象 {config.CurrentPet} 的帧解码失败，使用机甲猫", error);
             config.CurrentPet = DefaultPet;
             return loaded = LoadDefinition(definitions[DefaultPet]);
         }
@@ -97,7 +96,25 @@ internal sealed class PetCatalog
     {
         var images = FrameFiles(entry.File).ToDictionary(file => file,
             file => LoadFrame(entry.Registration, file), StringComparer.OrdinalIgnoreCase);
-        return new(entry.File, images, ReadVisibleBounds(images.Values));
+        var idle = images[entry.File.Animations["idle"].Frames[0]];
+        return new(entry.File, images, ReadVisibleBounds(images.Values), LoadTrayImage(entry.Registration, idle));
+    }
+
+    private static BitmapSource LoadTrayImage(PetRegistration registration, BitmapSource idle)
+    {
+        const string TrayImage = "tray.png";
+        if (registration.Builtin || File.Exists(Path.Combine(registration.Path, TrayImage)))
+        {
+            try { return LoadFrame(registration, TrayImage); }
+            catch (Exception error) when (IsAssetError(error))
+            { ConfigurationStore.Log($"形象 {registration.Id} 的托盘图标无法加载，使用待机帧", error); }
+        }
+
+        Rect visible = ReadVisibleBounds([idle]);
+        var cropped = new CroppedBitmap(idle, new Int32Rect((int)visible.X, (int)visible.Y,
+            (int)visible.Width, (int)visible.Height));
+        cropped.Freeze();
+        return cropped;
     }
 
     private static Rect ReadVisibleBounds(IEnumerable<BitmapSource> frames)
@@ -167,7 +184,8 @@ internal sealed record PetPoint(double X, double Y);
 internal sealed record PetAnimation(string[] Frames, bool Loop);
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
     Dictionary<string, PetAnimation> Animations);
-internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds)
+internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds,
+    BitmapSource TrayImage)
 {
     public BitmapSource Frame(string animation, double seconds)
     {

@@ -3,16 +3,41 @@
     <Style x:Key="PetMenu" TargetType="ContextMenu">
         <Setter Property="Width" Value="138" />
         <Setter Property="Padding" Value="4" />
-        <Setter Property="Background" Value="#FAFCFF" />
-        <Setter Property="BorderBrush" Value="#CBD8E9" />
-        <Setter Property="Foreground" Value="#24344B" />
+        <Setter Property="Background" Value="#101C30" />
+        <Setter Property="BorderBrush" Value="#3F7795" />
+        <Setter Property="Foreground" Value="#DBEAFA" />
         <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="1" Padding="{TemplateBinding Padding}" CornerRadius="9">
+                            BorderThickness="1,2,1,1" Padding="{TemplateBinding Padding}" CornerRadius="6">
+                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="TrayMenu" TargetType="Menu">
+        <Setter Property="Width" Value="138" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Background" Value="#101C30" />
+        <Setter Property="BorderBrush" Value="#3F7795" />
+        <Setter Property="Foreground" Value="#DBEAFA" />
+        <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Menu">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1,2,1,1" Padding="{TemplateBinding Padding}" CornerRadius="6">
                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
                     </Border>
                 </ControlTemplate>
@@ -21,7 +46,7 @@
     </Style>
 
     <Style x:Key="PetMenuItem" TargetType="MenuItem">
-        <Setter Property="Foreground" Value="#24344B" />
+        <Setter Property="Foreground" Value="#DBEAFA" />
         <Setter Property="MinHeight" Value="31" />
         <Setter Property="Template">
             <Setter.Value>
@@ -33,23 +58,26 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="15" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                       Foreground="#577495" VerticalAlignment="Center" />
-                            <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                            <TextBlock x:Name="RowIcon" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                       Foreground="#79D8F3" VerticalAlignment="Center" />
+                            <ContentPresenter x:Name="Caption" Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"
                                               VerticalAlignment="Center" />
                             <TextBlock x:Name="Checkmark" Grid.Column="2" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
-                                       Foreground="#235DAA" Visibility="Collapsed" VerticalAlignment="Center" />
+                                       Foreground="#79D8F3" Visibility="Collapsed" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Row" Property="Background" Value="#E8F1FC" />
+                            <Setter TargetName="Row" Property="Background" Value="#22405D" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Checkmark" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="Caption" Property="TextElement.Foreground" Value="#9CB1CA" />
+                            <Setter TargetName="RowIcon" Property="Foreground" Value="#7894B0" />
+                            <Setter TargetName="Checkmark" Property="Foreground" Value="#7894B0" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -62,7 +90,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
-                    <Border Background="#DDE6F2" Height="1" SnapsToDevicePixels="True" />
+                    <Border Background="#2C4C68" Height="1" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

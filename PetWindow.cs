@@ -20,6 +20,10 @@ internal sealed partial class PetWindow : Window
     private const int VisibleLimit = PetLayout.VisibleDeviceLimit;
     private static readonly Point Feet = new(212, 315);
     private static readonly Point Mouth = new(212, 260);
+    private static readonly Brush HudSurface = new SolidColorBrush(Color.FromRgb(13, 23, 40));
+    private static readonly Brush HudBorder = new SolidColorBrush(Color.FromRgb(75, 156, 186));
+    private static readonly Brush HudText = new SolidColorBrush(Color.FromRgb(217, 240, 253));
+    private static readonly Brush HudAlert = new SolidColorBrush(Color.FromRgb(255, 132, 159));
 
     private readonly Configuration config;
     private readonly Action save;
@@ -27,7 +31,7 @@ internal sealed partial class PetWindow : Window
     private readonly Canvas viewport = new() { ClipToBounds = true };
     private readonly Canvas scene = new() { Width = SceneWidth, Height = SceneHeight };
     private readonly Image image = new() { Cursor = Cursors.Hand, Stretch = Stretch.Fill };
-    private readonly TextBlock speech = new() { FontSize = 13, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock speech = new() { FontSize = 13, Foreground = HudText, TextWrapping = TextWrapping.Wrap };
     private readonly Border bubble;
     private readonly TextBlock badge = new() { FontSize = 24, FontWeight = FontWeights.Bold, IsHitTestVisible = false };
     private readonly FrameClock clock = new();
@@ -83,9 +87,8 @@ internal sealed partial class PetWindow : Window
 
         bubble = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(28, 39, 59)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(77, 97, 123)),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
+            Background = HudSurface, BorderBrush = HudBorder,
+            BorderThickness = new Thickness(3, 1, 1, 1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(14, 8, 14, 8), Child = speech, MaxWidth = 305,
             IsHitTestVisible = false, Visibility = Visibility.Collapsed
         };
@@ -269,14 +272,14 @@ internal sealed partial class PetWindow : Window
         foreach (var device in visible.Skip(VisibleLimit))
             list.Children.Add(new TextBlock
             {
-                Text = $"{device.Name}   {device.Status}", Foreground = Brushes.White,
+                Text = $"{device.Name}   {device.Status}", Foreground = HudText,
                 Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap
             });
         overflow.PlacementTarget = aggregate;
         overflow.Child = new Border
         {
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(12),
-            Background = new SolidColorBrush(Color.FromRgb(28, 39, 59)),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
+            Background = HudSurface, BorderBrush = HudBorder, BorderThickness = new Thickness(1),
             Child = new ScrollViewer { Content = list, MaxWidth = 320, MaxHeight = 260 }
         };
         overflow.IsOpen = true;
@@ -365,6 +368,7 @@ internal sealed partial class PetWindow : Window
         {
             Stage.Eating => "eat",
             Stage.Burping => "burp",
+            _ when alertText is not null && pet.Config.Animations.ContainsKey("alert") => "alert",
             _ when bluetooth == BluetoothState.NoAdapter => "sleep",
             _ when bluetooth == BluetoothState.RadioOff => "look",
             _ => "idle"
@@ -398,7 +402,7 @@ internal sealed partial class PetWindow : Window
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
         bool markerChanged = badge.Text != marker;
         badge.Text = marker;
-        badge.Foreground = low ? Brushes.OrangeRed : Brushes.SlateGray;
+        badge.Foreground = low ? HudAlert : HudBorder;
         string? text = stage switch
         {
             Stage.Burping => "嗝～吃饱了！",
@@ -406,7 +410,7 @@ internal sealed partial class PetWindow : Window
             _ => alertText ?? StatusMessage()
         };
         bubble.BorderBrush = alertText is not null && stage is Stage.Idle or Stage.Expanded
-            ? alertThreshold <= 5 ? Brushes.OrangeRed : Brushes.Salmon : Brushes.SlateGray;
+            ? alertThreshold <= 5 ? HudAlert : Brushes.Gold : HudBorder;
 
         double opacity = stage == Stage.Burping ? Math.Clamp((BurpSeconds - now + stageStart) / BurpFadeSeconds, 0, 1) : 1;
         bubble.Opacity = opacity;

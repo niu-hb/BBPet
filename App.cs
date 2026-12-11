@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -10,13 +11,18 @@ namespace BBPet;
 internal sealed class App : Application
 {
     private const string RestartArgument = "--recovered";
+#if DEBUG
+    internal static bool IsDebugBuild => true;
+#else
+    internal static bool IsDebugBuild => false;
+#endif
+    internal static string ProfileName => IsDebugBuild ? "BBPet.Debug" : "BBPet";
     private readonly ConfigurationStore store = new();
     private Configuration config = null!;
     private PetCatalog catalog = null!;
     private BluetoothMonitor monitor = null!;
     private PetWindow pet = null!;
     private TrayIcon? tray;
-    private System.Drawing.Icon? trayIcon;
     private SettingsWindow? settings;
     private EventWaitHandle? activate;
     private RegisteredWaitHandle? activationWait;
@@ -32,8 +38,8 @@ internal sealed class App : Application
     {
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
-        string instance = $@"Local\BBPet-{identity.User?.Value}";
-        string pipe = $"BBPet-Path-{process.SessionId}-{identity.User?.Value}";
+        string instance = $@"Local\{ProfileName}-{identity.User?.Value}";
+        string pipe = $"{ProfileName}-Path-{process.SessionId}-{identity.User?.Value}";
         string path = Path.GetFullPath(LaunchParts()[^1]);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, instance + "-activate");
         using var mutex = new Mutex(false, instance);
@@ -44,9 +50,12 @@ internal sealed class App : Application
         if (!owns)
         {
             signal.Set();
-            string? runningPath = InstancePathServer.TryReadAsync(pipe).GetAwaiter().GetResult();
-            if (runningPath is not null && !LaunchHistory.IsSamePath(runningPath, path))
-                LaunchNotice.ShowRunningCopy(runningPath);
+            if (!IsDebugBuild)
+            {
+                string? runningPath = InstancePathServer.TryReadAsync(pipe).GetAwaiter().GetResult();
+                if (runningPath is not null && !LaunchHistory.IsSamePath(runningPath, path))
+                    LaunchNotice.ShowRunningCopy(runningPath);
+            }
             return;
         }
 
@@ -54,7 +63,8 @@ internal sealed class App : Application
         {
             var app = new App
             {
-                ShutdownMode = ShutdownMode.OnExplicitShutdown, activate = signal,
+                ShutdownMode = IsDebugBuild ? ShutdownMode.OnMainWindowClose : ShutdownMode.OnExplicitShutdown,
+                activate = signal,
                 executablePath = path, instancePipe = pipe
             };
             app.DispatcherUnhandledException += (_, e) =>
@@ -73,7 +83,8 @@ internal sealed class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (LaunchHistory.FindOtherCopy(executablePath) is string previous && !LaunchNotice.ConfirmOtherCopy(previous))
+        if (!IsDebugBuild && LaunchHistory.FindOtherCopy(executablePath) is string previous &&
+            !LaunchNotice.ConfirmOtherCopy(previous))
         {
             Quit();
             return;
@@ -82,27 +93,28 @@ internal sealed class App : Application
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             ConfigurationStore.Log("初始化或迁移用户数据失败", error);
-            MessageBox.Show("无法初始化或迁移 %AppData%\\BBPet 中的数据，请检查文件夹写入权限后重试。",
+            MessageBox.Show($"无法初始化或迁移 %AppData%\\{ProfileName} 中的数据，请检查文件夹写入权限后重试。",
                 "蓝电兽", MessageBoxButton.OK, MessageBoxImage.Error);
             Quit(1);
             return;
         }
         config = store.Load();
-        if (config.AutoStart)
-            SettingsWindow.TrySetAutoStart(true, preserveExisting: true);
         catalog = new();
         catalog.Refresh(config);
         monitor = new(config, Save, Dispatcher);
-        pet = new(config, catalog.GetCurrent(config), Save, monitor.RequestRefresh);
+        PetDefinition definition = catalog.GetCurrent(config);
+        pet = new(config, definition, Save, monitor.RequestRefresh);
         pet.Closing += (_, e) =>
         {
-            if (exiting)
+            if (exiting || IsDebugBuild)
                 return;
             e.Cancel = true;
-            if (pet.IsVisible)
+            if (tray?.IsRegistered != true)
+                Dispatcher.BeginInvoke(() => Quit());
+            else if (pet.IsVisible)
                 TogglePet();
         };
-        pet.ContextMenu = BuildMenu(trayMenu: false);
+        pet.ContextMenu = BuildPetMenu();
         MainWindow = pet;
         monitor.Changed += pet.UpdateDevices;
         monitor.Alert += (device, threshold) =>
@@ -112,20 +124,25 @@ internal sealed class App : Application
                 tray?.ShowWarning("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）");
         };
 
-        using var iconStream = typeof(App).Assembly.GetManifestResourceStream("BBPet.icon")!;
-        using var originalIcon = new System.Drawing.Icon(iconStream);
-        trayIcon = (System.Drawing.Icon)originalIcon.Clone();
-        tray = new TrayIcon(trayIcon, BuildMenu(true), ShowPet);
+        if (!IsDebugBuild)
+        {
+            using var icon = PetTrayIcon.Create(definition.TrayImage);
+            tray = new TrayIcon(icon, BuildTrayMenu(), ShowPet);
+        }
         activationWait = ThreadPool.RegisterWaitForSingleObject(activate!, (_, _) =>
             Dispatcher.BeginInvoke(ShowPet), null, Timeout.Infinite, executeOnlyOnce: false);
 
-        if (!config.Window.Hidden || !tray.IsRegistered)
+        if (!config.Window.Hidden || tray?.IsRegistered != true)
             pet.Show();
         monitor.Start(() => pet.IsVisible && pet.IsExpanded);
         SystemEvents.PowerModeChanged += OnPowerChanged;
-        instancePathServer = new InstancePathServer(instancePipe, executablePath);
-        if (tray.IsRegistered)
-            LaunchHistory.Save(executablePath, tray.Id);
+        if (!IsDebugBuild)
+        {
+            instancePathServer = new InstancePathServer(instancePipe, executablePath);
+            LaunchHistory.Save(executablePath, tray!.Id);
+            if (config.AutoStart)
+                SettingsWindow.TrySetAutoStart(true);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -135,38 +152,58 @@ internal sealed class App : Application
         activationWait?.Unregister(null);
         monitor?.Dispose();
         tray?.Dispose();
-        trayIcon?.Dispose();
         base.OnExit(e);
     }
 
-    private System.Windows.Controls.ContextMenu BuildMenu(bool trayMenu)
+    private ResourceDictionary MenuStyles => menuStyles ??= new ResourceDictionary
     {
-        var styles = menuStyles ??= new ResourceDictionary
-        {
-            Source = new Uri("/BBPet;component/MenuStyles.xaml", UriKind.Relative)
-        };
-        var menu = new System.Windows.Controls.ContextMenu { Style = (Style)styles["PetMenu"] };
-        var visibility = Add("隐藏", "\uE890", TogglePet);
-        if (trayMenu)
-            menu.Opened += (_, _) => visibility.Header = pet.IsVisible ? "隐藏" : "显示";
+        Source = new Uri("/BBPet;component/MenuStyles.xaml", UriKind.Relative)
+    };
+
+    private ContextMenu BuildPetMenu()
+    {
+        var menu = new ContextMenu { Style = (Style)MenuStyles["PetMenu"] };
+        Action prepare = PopulateMenu(menu, trayMenu: false);
+        menu.Opened += (_, _) => prepare();
+        return menu;
+    }
+
+    private TrayMenuWindow BuildTrayMenu()
+    {
+        var menu = new Menu { Style = (Style)MenuStyles["TrayMenu"] };
+        return new TrayMenuWindow(menu, PopulateMenu(menu, trayMenu: true));
+    }
+
+    private Action PopulateMenu(ItemsControl menu, bool trayMenu)
+    {
+        MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
         Add("立即刷新", "\uE72C", monitor.RequestRefresh);
         Add("设置", "\uE713", ShowSettings);
+        MenuItem? autoStart = null;
         if (trayMenu)
         {
-            var autoStart = Add("开机自启", "\uE7E8", ToggleAutoStart);
+            autoStart = Add("开机自启", "\uE7E8", ToggleAutoStart);
             autoStart.IsCheckable = true;
-            menu.Opened += (_, _) => autoStart.IsChecked = config.AutoStart;
             Add("帮助", "\uE897", () => OpenSettings(showHelp: true));
         }
-        menu.Items.Add(new System.Windows.Controls.Separator { Style = (Style)styles["PetMenuDivider"] });
+        menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("退出", "\uE8AC", () => Quit());
-        return menu;
-
-        System.Windows.Controls.MenuItem Add(string label, string glyph, Action action)
+        return () =>
         {
-            var item = new System.Windows.Controls.MenuItem
+            if (visibility is not null)
             {
-                Header = label, Tag = glyph, Style = (Style)styles["PetMenuItem"]
+                visibility.Header = pet.IsVisible ? "隐藏" : "显示";
+                visibility.IsEnabled = tray?.IsRegistered == true;
+            }
+            if (autoStart is not null)
+                autoStart.IsChecked = config.AutoStart;
+        };
+
+        MenuItem Add(string label, string glyph, Action action)
+        {
+            var item = new MenuItem
+            {
+                Header = label, Tag = glyph, Style = (Style)MenuStyles["PetMenuItem"]
             };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
@@ -226,8 +263,14 @@ internal sealed class App : Application
             catalog.Refresh(config);
             settings = new(config, catalog, monitor.Devices, () =>
             {
+                PetDefinition definition = catalog.GetCurrent(config);
                 Save();
-                pet.ApplySettings(catalog.GetCurrent(config));
+                pet.ApplySettings(definition);
+                if (tray is not null)
+                {
+                    using var icon = PetTrayIcon.Create(definition.TrayImage);
+                    tray.UpdateIcon(icon);
+                }
                 monitor.RefreshView();
                 monitor.RequestRefresh();
             });

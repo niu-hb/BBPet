@@ -9,16 +9,17 @@ internal sealed class BatteryOrb : FrameworkElement
     public const double Diameter = 46;
     private const double RingRadius = 19;
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
-    private static readonly Typeface Type = new(new FontFamily("Segoe UI"), FontStyles.Normal,
+    private static readonly Typeface Type = new(new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly Brush Background = Brush("#192637");
-    private static readonly Brush Track = Brush("#435267");
-    private static readonly Brush High = Brush("#73E4AA");
-    private static readonly Brush Medium = Brush("#FFD681");
-    private static readonly Brush Low = Brush("#FF8D94");
+    private static readonly Brush Background = Brush("#0B1527");
+    private static readonly Brush Track = Brush("#34516D");
+    private static readonly Brush High = Brush("#5DECC2");
+    private static readonly Brush Medium = Brush("#FFD16D");
+    private static readonly Brush Low = Brush("#FF849F");
     private static readonly Brush Unknown = Brush("#AAB6C7");
     private static readonly Brush Dim = Brush("#778395");
-    private static readonly Brush Aggregate = Brush("#88BAFF");
+    private static readonly Brush Aggregate = Brush("#86DEF9");
+    private static readonly Geometry ScaleTicks = CreateScaleTicks();
     private readonly int? level;
     private readonly Brush color;
     private readonly string label;
@@ -70,6 +71,7 @@ internal sealed class BatteryOrb : FrameworkElement
         }
 
         dc.DrawEllipse(Background, new Pen(Track, 2), Center, RingRadius, RingRadius);
+        dc.DrawGeometry(null, new Pen(Track, 1), ScaleTicks);
         if (level is >= 100)
             dc.DrawEllipse(null, new Pen(color, 2.6), Center, RingRadius, RingRadius);
         else if (level is > 0)
@@ -78,6 +80,26 @@ internal sealed class BatteryOrb : FrameworkElement
         DrawCaption(dc, label, label.Length > 3 ? 11 : 14, offline ? Center.Y - 5 : Center.Y);
         if (offline)
             DrawCaption(dc, "未连接", 8, Center.Y + 6);
+    }
+
+    private static Geometry CreateScaleTicks()
+    {
+        const int TickCount = 8;
+        const double TickInnerRadius = RingRadius - 4;
+        const double TickOuterRadius = RingRadius - 2;
+        var ticks = new StreamGeometry();
+        using (var context = ticks.Open())
+        {
+            for (int index = 0; index < TickCount; index++)
+            {
+                double angle = index * 2 * Math.PI / TickCount;
+                var radial = new Vector(Math.Sin(angle), -Math.Cos(angle));
+                context.BeginFigure(Center + radial * TickInnerRadius, false, false);
+                context.LineTo(Center + radial * TickOuterRadius, true, false);
+            }
+        }
+        ticks.Freeze();
+        return ticks;
     }
 
     private void DrawCaption(DrawingContext dc, string text, double size, double centerY)

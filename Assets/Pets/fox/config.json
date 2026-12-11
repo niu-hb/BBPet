@@ -1,0 +1,33 @@
+{
+  "id": "fox",
+  "name": "机甲狐",
+  "frameRate": 8,
+  "anchor": { "x": 96, "y": 179 },
+  "scaleBase": 1,
+  "animations": {
+    "idle": {
+      "loop": true,
+      "frames": ["idle-0.png", "idle-0.png", "idle-1.png", "idle-2.png", "idle-2.png", "idle-1.png"]
+    },
+    "eat": {
+      "loop": false,
+      "frames": ["eat-0.png", "eat-1.png", "eat-2.png", "eat-1.png", "eat-0.png"]
+    },
+    "burp": {
+      "loop": false,
+      "frames": ["burp-0.png"]
+    },
+    "sleep": {
+      "loop": true,
+      "frames": ["sleep-0.png", "sleep-0.png", "sleep-1.png", "sleep-2.png", "sleep-2.png", "sleep-1.png"]
+    },
+    "look": {
+      "loop": true,
+      "frames": ["look-0.png"]
+    },
+    "alert": {
+      "loop": false,
+      "frames": ["alert-0.png"]
+    }
+  }
+}

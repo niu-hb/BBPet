@@ -35,6 +35,9 @@ public partial class SettingsWindow : Window
         aliases = new(config.Devices.Aliases);
         order = new(devices);
         InitializeComponent();
+        CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。";
+        if (App.IsDebugBuild)
+            StartupTab.Visibility = Visibility.Collapsed;
         LoadPets(config.CurrentPet);
         Fill(Scale, config.Window.ScaleLevel, (ScaleLevel.Small, "小"), (ScaleLevel.Medium, "中"), (ScaleLevel.Large, "大"));
         Fill(Scope, config.Visibility.ConnectionScope, (ConnectionScope.AllPaired, "全部已配对设备"),
@@ -232,7 +235,7 @@ public partial class SettingsWindow : Window
         }
 
         bool autoStart = AutoStart.IsChecked == true;
-        if (autoStart != config.AutoStart && !TrySetAutoStart(autoStart))
+        if (!App.IsDebugBuild && autoStart != config.AutoStart && !TrySetAutoStart(autoStart))
         {
             StartupTab.IsSelected = true;
             ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
@@ -262,7 +265,7 @@ public partial class SettingsWindow : Window
 
     internal void OpenHelp() => HelpTab.IsSelected = true;
 
-    internal static bool TrySetAutoStart(bool enabled, bool preserveExisting = false)
+    internal static bool TrySetAutoStart(bool enabled)
     {
         try
         {
@@ -271,8 +274,7 @@ public partial class SettingsWindow : Window
             {
                 string launch = App.LaunchCommand();
                 string? existing = key.GetValue(RunName) as string;
-                if ((!preserveExisting || string.IsNullOrEmpty(existing)) &&
-                    !string.Equals(existing, launch, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(existing, launch, StringComparison.OrdinalIgnoreCase))
                     key.SetValue(RunName, launch);
             }
             else

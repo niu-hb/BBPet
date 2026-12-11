@@ -2,13 +2,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Hardcodet.Wpf.TaskbarNotification.Interop;
 using Icon = System.Drawing.Icon;
-using Point = System.Windows.Point;
 
 namespace BBPet;
 
@@ -18,23 +15,24 @@ internal sealed class TrayIcon : IDisposable
     private const int ContextMenuMessage = 0x007B;
     private const int LeftDoubleClick = 0x0203;
     private const int RightButtonUp = 0x0205;
-    private const int NullMessage = 0;
     private const int WordBits = 16;
     private const int WordMask = 0xFFFF;
     private const int MaxBalloonTitle = 63;
     private const int MaxBalloonText = 255;
     private const IconDataMembers GuidFlag = (IconDataMembers)0x20;
-    private readonly ContextMenu menu;
+    private readonly TrayMenuWindow menu;
     private readonly Action activate;
     private readonly HwndSource source;
     private readonly uint taskbarCreated;
+    private Icon icon;
     private NotifyIconData data;
     private bool modernCallbacks;
 
-    public TrayIcon(Icon icon, ContextMenu menu, Action activate)
+    public TrayIcon(Icon icon, TrayMenuWindow menu, Action activate)
     {
         this.menu = menu;
         this.activate = activate;
+        this.icon = (Icon)icon.Clone();
         source = new HwndSource(new HwndSourceParameters("BBPet notification area")
         {
             WindowStyle = 0, Width = 0, Height = 0
@@ -50,11 +48,10 @@ internal sealed class TrayIcon : IDisposable
             ValidMembers = GuidFlag | IconDataMembers.Icon | IconDataMembers.Tip | IconDataMembers.Message |
                 IconDataMembers.UseLegacyToolTips,
             CallbackMessageId = CallbackMessage,
-            IconHandle = icon.Handle,
+            IconHandle = this.icon.Handle,
             ToolTipText = "蓝电兽 BBPet",
             TaskbarIconGuid = IconIdForPath(Environment.ProcessPath ?? AppContext.BaseDirectory)
         };
-        menu.Closed += OnMenuClosed;
         Register();
     }
 
@@ -82,6 +79,21 @@ internal sealed class TrayIcon : IDisposable
         modernCallbacks = ShellNotifyIcon(NotifyCommand.SetVersion, ref version);
     }
 
+    public void UpdateIcon(Icon replacement)
+    {
+        var next = (Icon)replacement.Clone();
+        var update = data;
+        update.ValidMembers = GuidFlag | IconDataMembers.Icon;
+        update.IconHandle = next.Handle;
+        if (IsRegistered && !ShellNotifyIcon(NotifyCommand.Modify, ref update))
+            ConfigurationStore.Log("更新 Windows 托盘图标失败");
+
+        // Explorer may be restarting. Its next registration should still use the selected pet.
+        data.IconHandle = next.Handle;
+        icon.Dispose();
+        icon = next;
+    }
+
     public void ShowWarning(string title, string text)
     {
         if (!IsRegistered)
@@ -106,48 +118,38 @@ internal sealed class TrayIcon : IDisposable
         if (notification == LeftDoubleClick)
             activate();
         else if (notification == (modernCallbacks ? ContextMenuMessage : RightButtonUp))
-            OpenMenu(hwnd, wParam);
+        {
+            // Let Explorer finish the triggering mouse message before activating the tray menu.
+            source.Dispatcher.InvokeAsync(() => OpenMenu(wParam), DispatcherPriority.Background);
+        }
         handled = true;
         return IntPtr.Zero;
     }
 
-    private void OpenMenu(IntPtr hwnd, IntPtr position)
+    private void OpenMenu(IntPtr position)
     {
-        if (menu.IsOpen)
+        if (source.IsDisposed)
             return;
-        SetForegroundWindow(hwnd);
-        menu.Placement = modernCallbacks ? PlacementMode.AbsolutePoint : PlacementMode.MousePoint;
         if (modernCallbacks)
         {
             long packed = position.ToInt64();
-            var point = new Point(unchecked((short)packed), unchecked((short)(packed >> WordBits)));
-            point = source.CompositionTarget.TransformFromDevice.Transform(point);
-            menu.HorizontalOffset = point.X;
-            menu.VerticalOffset = point.Y;
+            menu.OpenAt(unchecked((short)packed), unchecked((short)(packed >> WordBits)));
         }
-        menu.IsOpen = true;
-        if (PresentationSource.FromVisual(menu) is HwndSource popup)
-            SetForegroundWindow(popup.Handle);
-        menu.Focus();
-    }
-
-    private void OnMenuClosed(object sender, RoutedEventArgs e)
-    {
-        // Posting WM_NULL lets the shell track dismissal of the foreground popup.
-        if (!PostMessage(source.Handle, NullMessage, IntPtr.Zero, IntPtr.Zero))
-            ConfigurationStore.Log("通知 Windows 托盘菜单已关闭失败");
+        else if (GetCursorPos(out var cursor))
+            menu.OpenAt(cursor.X, cursor.Y);
+        else
+            ConfigurationStore.Log("无法读取托盘菜单的光标位置");
     }
 
     public void Dispose()
     {
         if (source.IsDisposed)
             return;
-        menu.Closed -= OnMenuClosed;
-        menu.IsOpen = false;
         data.ValidMembers = GuidFlag;
         if (IsRegistered && !ShellNotifyIcon(NotifyCommand.Delete, ref data))
             ConfigurationStore.Log("注销 Windows 托盘图标失败");
         source.Dispose();
+        icon.Dispose();
     }
 
     [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIconW", ExactSpelling = true)]
@@ -159,9 +161,5 @@ internal sealed class TrayIcon : IDisposable
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(IntPtr window);
-
-    [DllImport("user32.dll", EntryPoint = "PostMessageW", ExactSpelling = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    private static extern bool GetCursorPos(out System.Drawing.Point point);
 }

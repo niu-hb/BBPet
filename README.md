@@ -25,7 +25,10 @@ BBPet 是一个 Windows 11 x64 桌面宠物，用来查看蓝牙设备的电量�
 
 旧版使用同级 `data/` 时，升级后请先从原目录启动一次新版。BBPet 会一次性导入该目录下的配置和自定义形象，并将 AppData 中被替换的文件备份到 `backup-before-portable-import/`。原 `data/` 目录会保留。如果启用了开机自启，该设置由当前 Windows 用户的注册表管理。
 
-自定义形象放在 `%AppData%\BBPet\pets\<形象 ID>\`。每个形象包含 `config.json` 和同尺寸 PNG 帧，支持 `idle`、`eat` 和 `burp` 动画。`id` 要与文件夹名一致，可参考 [内置橘猫配置](Assets/Pets/cat/config.json)。修改形象文件后，可在设置中重新扫描。
+内置机甲猫和机甲狐，默认使用机甲猫。可以在「设置 → 宠物外观」切换，托盘图标会同步更新。
+
+自定义形象放在 `%AppData%\BBPet\pets\<形象 ID>\`。每个形象包含 `config.json` 和同尺寸 PNG 帧，支持 `idle`、`eat` 和 `burp` 动画。`id` 要与文件夹名一致，可参考 [内置机甲猫配置](Assets/Pets/mecha/config.json)。修改形象文件后，可在设置中重新扫描。
+可以提供带透明背景的 `tray.png` 作为托盘头像，省略时使用待机首帧。
 
 ## 本地构建
 
@@ -37,7 +40,7 @@ dotnet restore --locked-mode
 dotnet build -c Release --no-restore
 ```
 
-用 `dotnet run -c Debug` 调试时，宠物窗口会显示半透明蓝色背景，方便观察窗口边界。
+用 `dotnet run -c Debug` 调试时，宠物窗口会显示半透明蓝色背景，方便观察窗口边界。Debug 版使用 `%AppData%\BBPet.Debug` 和独立的单实例标识，且不注册托盘图标、不记录启动路径、不管理开机自启。可以通过宠物右键菜单退出。
 
 生成免安装 ZIP 和校验文件。
 

@@ -45,8 +45,7 @@ internal sealed class DeviceSettings
 internal sealed class Configuration
 {
     public int Version { get; init; } = 1;
-    public string CurrentPet { get; set; } = "cat";
-    public List<PetRegistration> Pets { get; set; } = [];
+    public string CurrentPet { get; set; } = PetCatalog.DefaultPet;
     public VisibilitySettings Visibility { get; set; } = new();
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; init; } = LowBatterySettings.Default;
@@ -58,7 +57,7 @@ internal sealed class Configuration
 
     public void Validate()
     {
-        if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) || Pets is null ||
+        if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
             Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
             Window is null || Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
@@ -75,7 +74,8 @@ internal sealed class ConfigurationStore
     private const long LogSizeLimit = 512 * 1024;
     private static readonly object LogLock = new();
     public static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "BBPet");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+        App.ProfileName);
     private static readonly string ConfigPath = Path.Combine(Root, "config.json");
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -90,7 +90,8 @@ internal sealed class ConfigurationStore
         Directory.CreateDirectory(Root);
         string probe = Path.Combine(Root, Path.GetRandomFileName());
         using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
-        PortableDataImport.Run(Path.Combine(AppContext.BaseDirectory, "data"), Root);
+        if (!App.IsDebugBuild)
+            PortableDataImport.Run(Path.Combine(AppContext.BaseDirectory, "data"), Root);
     }
 
     public Configuration Load()
