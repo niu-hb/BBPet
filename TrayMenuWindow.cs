@@ -9,7 +9,6 @@ namespace BBPet;
 
 internal sealed class TrayMenuWindow : Window
 {
-    private const uint NearestMonitor = 2;
     private const uint KeepSizeOrderAndActivation = 0x0001 | 0x0004 | 0x0010;
     private readonly Action prepare;
 
@@ -61,38 +60,23 @@ internal sealed class TrayMenuWindow : Window
     private void PositionAt(int x, int y)
     {
         IntPtr hwnd = new WindowInteropHelper(this).Handle;
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        IntPtr monitor = MonitorFromPoint(new NativePoint(x, y), NearestMonitor);
-        if (GetWindowRect(hwnd, out var bounds) && monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+        if (GetWindowRect(hwnd, out var bounds) && MonitorWorkArea.At(new Point(x, y)) is { } work)
         {
             int width = bounds.Right - bounds.Left;
             int height = bounds.Bottom - bounds.Top;
-            if (x + width > info.Work.Right)
+            if (x + width > work.Right)
                 x -= width;
-            if (y + height > info.Work.Bottom)
+            if (y + height > work.Bottom)
                 y -= height;
-            x = Math.Max(info.Work.Left, x);
-            y = Math.Max(info.Work.Top, y);
+            x = Math.Max((int)work.Left, x);
+            y = Math.Max((int)work.Top, y);
         }
         if (!SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, KeepSizeOrderAndActivation))
             ConfigurationStore.Log("无法定位 Windows 托盘菜单");
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct NativePoint(int X, int Y);
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { public int Size; public NativeRect Monitor, Work; public uint Flags; }
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
-
-    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

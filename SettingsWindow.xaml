@@ -358,6 +358,19 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Text="散步快捷键" Style="{StaticResource Heading}" />
+                                <TextBlock Text="Ctrl + Alt + W　开始散步，在宠物所在屏幕随机走动。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="Ctrl + Alt + S　停在原地，切换到卧趴姿态。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="Ctrl + Alt + H　停止散步，回到主屏幕右下角。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="切到其他应用时也可使用。若快捷键被占用，可通过宠物或托盘右键菜单操作。"
+                                           Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
                                 <TextBlock Text="优先读取 Windows 设备电量属性。读不到时，尝试读取已连接 BLE 设备的标准电池服务。问号表示当前没有可用的电量读数。"
                                            Style="{StaticResource HelpBody}" />

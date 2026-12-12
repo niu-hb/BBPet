@@ -23,6 +23,7 @@ internal sealed class App : Application
     private BluetoothMonitor monitor = null!;
     private PetWindow pet = null!;
     private TrayIcon? tray;
+    private PetHotkeys? hotkeys;
     private SettingsWindow? settings;
     private EventWaitHandle? activate;
     private RegisteredWaitHandle? activationWait;
@@ -134,6 +135,7 @@ internal sealed class App : Application
 
         if (!config.Window.Hidden || tray?.IsRegistered != true)
             pet.Show();
+        hotkeys = new(StartWalk, pet.StopWalk, ReturnHome);
         monitor.Start(() => pet.IsVisible && pet.IsExpanded);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         if (!IsDebugBuild)
@@ -151,6 +153,7 @@ internal sealed class App : Application
         instancePathServer?.Dispose();
         activationWait?.Unregister(null);
         monitor?.Dispose();
+        hotkeys?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
     }
@@ -177,6 +180,10 @@ internal sealed class App : Application
     private Action PopulateMenu(ItemsControl menu, bool trayMenu)
     {
         MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
+        Add("开始散步", "\uE805", StartWalk);
+        Add("原地卧趴", "\uE769", pet.StopWalk);
+        Add("回右下角", "\uE80F", ReturnHome);
+        menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("立即刷新", "\uE72C", monitor.RequestRefresh);
         Add("设置", "\uE713", ShowSettings);
         MenuItem? autoStart = null;
@@ -255,6 +262,20 @@ internal sealed class App : Application
     }
 
     private void ShowSettings() => OpenSettings(showHelp: false);
+
+    private void StartWalk()
+    {
+        if (!pet.IsVisible)
+            ShowPet();
+        pet.StartWalk();
+    }
+
+    private void ReturnHome()
+    {
+        pet.ReturnHome();
+        if (!pet.IsVisible)
+            ShowPet();
+    }
 
     private void OpenSettings(bool showHelp)
     {

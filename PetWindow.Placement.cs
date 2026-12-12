@@ -87,6 +87,8 @@ internal sealed partial class PetWindow
     {
         if (!image.CaptureMouse())
             return;
+        if (pose != Pose.Sitting)
+            SetPose(Pose.Sitting);
         press = (DesktopPointer(e), e.ClickCount == 1);
         dragOrigin = origin;
         e.Handled = true;

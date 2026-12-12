@@ -10,6 +10,7 @@ namespace BBPet;
 internal sealed class PetCatalog
 {
     internal const string DefaultPet = "mecha";
+    private const int MaximumFrameRate = 120;
     private static readonly PetRegistration[] Builtins =
     [
         new(DefaultPet, "机甲猫", "Assets/Pets/mecha", true),
@@ -65,7 +66,7 @@ internal sealed class PetCatalog
             using var stream = Open(registration, "config.json");
             var config = JsonSerializer.Deserialize<PetFile>(stream, ConfigurationStore.Json) ?? throw new JsonException();
             if (!string.Equals(registration.Id, config.Id, StringComparison.OrdinalIgnoreCase) ||
-                string.IsNullOrWhiteSpace(config.Name) || config.FrameRate is <= 0 or > 120 ||
+                string.IsNullOrWhiteSpace(config.Name) || config.FrameRate is <= 0 or > MaximumFrameRate ||
                 config.Anchor is null || config.ScaleBase <= 0 || !double.IsFinite(config.ScaleBase) ||
                 config.Animations is null || new[] { "idle", "eat", "burp" }.Any(x => !config.Animations.ContainsKey(x)))
                 throw new JsonException("形象字段无效或目录与 id 不匹配。");
@@ -88,16 +89,23 @@ internal sealed class PetCatalog
         NotSupportedException or ArgumentException or UnauthorizedAccessException;
 
     private static IEnumerable<string> FrameFiles(PetFile config) => config.Animations.Values
-        .SelectMany(animation => animation?.Frames is { Length: > 0 } frames
-            ? frames : throw new JsonException("动画无帧。"))
+        .SelectMany(animation => animation?.Frames is { Length: > 0 } frames &&
+            animation.FrameRate is null or (> 0 and <= MaximumFrameRate)
+            ? frames : throw new JsonException("动画帧或帧率无效。"))
         .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static PetDefinition LoadDefinition((PetRegistration Registration, PetFile File) entry)
     {
         var images = FrameFiles(entry.File).ToDictionary(file => file,
             file => LoadFrame(entry.Registration, file), StringComparer.OrdinalIgnoreCase);
-        var idle = images[entry.File.Animations["idle"].Frames[0]];
-        return new(entry.File, images, ReadVisibleBounds(images.Values), LoadTrayImage(entry.Registration, idle));
+        var animations = entry.File.Animations;
+        var idle = animations["idle"];
+        var restingFrames = animations.Where(x => x.Key != "walk")
+            .SelectMany(x => x.Value.Frames).Distinct(StringComparer.OrdinalIgnoreCase);
+        var walking = animations.GetValueOrDefault("walk", idle);
+        return new(entry.File, images, ReadVisibleBounds(restingFrames.Select(file => images[file])),
+            ReadVisibleBounds(walking.Frames.Distinct(StringComparer.OrdinalIgnoreCase).Select(file => images[file])),
+            LoadTrayImage(entry.Registration, images[idle.Frames[0]]));
     }
 
     private static BitmapSource LoadTrayImage(PetRegistration registration, BitmapSource idle)
@@ -181,17 +189,17 @@ internal sealed class PetCatalog
 }
 
 internal sealed record PetPoint(double X, double Y);
-internal sealed record PetAnimation(string[] Frames, bool Loop);
+internal sealed record PetAnimation(string[] Frames, bool Loop, int? FrameRate = null);
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
     Dictionary<string, PetAnimation> Animations);
 internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds,
-    BitmapSource TrayImage)
+    Rect WalkVisibleBounds, BitmapSource TrayImage)
 {
     public BitmapSource Frame(string animation, double seconds)
     {
         if (!Config.Animations.TryGetValue(animation, out var sequence))
             sequence = Config.Animations["idle"];
-        long index = (long)(Math.Max(0, seconds) * Config.FrameRate);
+        long index = (long)(Math.Max(0, seconds) * PlaybackRate(sequence));
         return Images[sequence.Frames[sequence.Loop ? (int)(index % sequence.Frames.Length) :
             (int)Math.Min(sequence.Frames.Length - 1, index)]];
     }
@@ -199,5 +207,11 @@ internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSo
     public Vector Offset(BitmapSource frame, double height) =>
         new(Config.Anchor.X * height / frame.PixelHeight, Config.Anchor.Y * height / frame.PixelHeight);
 
-    public double Duration(string animation) => (double)Config.Animations[animation].Frames.Length / Config.FrameRate;
+    public double Duration(string animation)
+    {
+        var sequence = Config.Animations[animation];
+        return (double)sequence.Frames.Length / PlaybackRate(sequence);
+    }
+
+    private int PlaybackRate(PetAnimation animation) => animation.FrameRate ?? Config.FrameRate;
 }

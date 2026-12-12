@@ -56,7 +56,15 @@ internal sealed partial class PetWindow : Window
     private (Point Start, bool IsFirstClick)? press;
     private Point dragOrigin;
     private Point origin;
-    private Rect sprite;
+    private Rect normalSprite;
+    private Rect rightFacingSprite;
+    private Rect walkSprite;
+    private Rect sprite => pose switch
+    {
+        Pose.Walking => walkSprite,
+        Pose.Lying when ReferenceEquals(image.RenderTransform, FaceRight) => rightFacingSprite,
+        _ => normalSprite
+    };
     private Rect windowBounds;
     private double scale;
     private bool dragging;
@@ -103,7 +111,11 @@ internal sealed partial class PetWindow : Window
         image.MouseLeftButtonUp += OnRelease;
         image.LostMouseCapture += (_, _) => EndDrag();
         IsVisibleChanged += (_, _) => SubscribeRendering();
-        Loaded += (_, _) => Place();
+        Loaded += (_, _) =>
+        {
+            if (!placed)
+                Place();
+        };
         Closed += (_, _) => UnsubscribeRendering();
         ApplySettings(pet);
     }
@@ -112,6 +124,8 @@ internal sealed partial class PetWindow : Window
 
     public void ApplySettings(PetDefinition definition)
     {
+        bool petChanged = !ReferenceEquals(pet, definition);
+        double previousScale = scale;
         pet = definition;
         scale = config.Window.ScaleLevel switch { ScaleLevel.Small => 0.8, ScaleLevel.Large => 1.2, _ => 1 };
         var work = SystemParameters.WorkArea;
@@ -120,10 +134,22 @@ internal sealed partial class PetWindow : Window
         var frame = pet.Frame("idle", 0);
         double factor = BodyHeight * pet.Config.ScaleBase / frame.PixelHeight;
         Point imageOrigin = Feet - pet.Offset(frame, BodyHeight * pet.Config.ScaleBase);
-        sprite = new Rect(imageOrigin + (Vector)pet.VisibleBounds.TopLeft * factor,
+        normalSprite = new Rect(imageOrigin + (Vector)pet.VisibleBounds.TopLeft * factor,
             new Size(pet.VisibleBounds.Width * factor, pet.VisibleBounds.Height * factor));
+        rightFacingSprite = MirrorSprite(normalSprite);
+        walkSprite = new Rect(imageOrigin + (Vector)pet.WalkVisibleBounds.TopLeft * factor,
+            new Size(pet.WalkVisibleBounds.Width * factor, pet.WalkVisibleBounds.Height * factor));
+        walkSprite.Union(MirrorSprite(walkSprite));
+        // Keep the stationary poses on-screen when the pet stops at an edge.
+        walkSprite.Union(normalSprite);
+        walkSprite.Union(rightFacingSprite);
         if (placed)
             origin = PetLayout.ClampPet(origin, sprite, scale, Desktop);
+        if (pose == Pose.Walking && (petChanged || scale != previousScale))
+        {
+            walkSpeed = 0;
+            ChooseWalkTarget();
+        }
         clock.Reset(config.FrameRate, Now);
         RenderPet(Now);
         UpdateDevices(allDevices, bluetooth);
@@ -318,6 +344,8 @@ internal sealed partial class PetWindow : Window
         if (!clock.ShouldRender(now))
             return;
         AdvanceAnimation(now);
+        if (pose == Pose.Walking)
+            AdvanceWalk(now);
         RenderPet(now);
         foreach (var (orb, _) in orbs.Values)
             orb.Tick(now);
@@ -368,12 +396,20 @@ internal sealed partial class PetWindow : Window
         {
             Stage.Eating => "eat",
             Stage.Burping => "burp",
+            _ when pose == Pose.Walking => "walk",
+            Stage.Idle when pose == Pose.Lying => pet.Config.Animations.ContainsKey("lie") ? "lie" : "sleep",
             _ when alertText is not null && pet.Config.Animations.ContainsKey("alert") => "alert",
             _ when bluetooth == BluetoothState.NoAdapter => "sleep",
             _ when bluetooth == BluetoothState.RadioOff => "look",
             _ => "idle"
         };
-        var frame = pet.Frame(clip, now - stageStart);
+        double animationTime = pose switch
+        {
+            Pose.Walking => walkAnimationSeconds,
+            Pose.Lying => now - poseStart,
+            _ => now - stageStart
+        };
+        var frame = pet.Frame(clip, animationTime);
         if (ReferenceEquals(image.Source, frame))
             return;
         double height = BodyHeight * pet.Config.ScaleBase;
@@ -381,6 +417,7 @@ internal sealed partial class PetWindow : Window
         image.Source = frame;
         image.Height = height;
         image.Width = height * frame.PixelWidth / frame.PixelHeight;
+        image.RenderTransformOrigin = new Point(pet.Config.Anchor.X / frame.PixelWidth, 0);
         Canvas.SetLeft(image, Feet.X - offset.X);
         Canvas.SetTop(image, Feet.Y - offset.Y);
     }
@@ -438,6 +475,8 @@ internal sealed partial class PetWindow : Window
         if (!IsVisible)
         {
             UnsubscribeRendering();
+            if (pose == Pose.Walking)
+                SetPose(Pose.Sitting);
             return;
         }
         if (subscribed)
