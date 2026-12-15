@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Release builds pass the tag version. Other builds must not look like a release. -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
     <ApplicationIcon>Assets\bbpet.ico</ApplicationIcon>
     <!-- The SDK's GitHub Source Link provider rejects SHA-256 Git revision IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
