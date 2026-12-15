@@ -132,7 +132,7 @@ internal sealed class App : Application
             settings?.UpdateDeviceDetails(devices);
             tray?.UpdateTip(TrayBatteryTip.Build(devices, state, config.Visibility));
             if (batteryWindow?.IsVisible == true)
-                batteryPanel!.Update(devices, state, config.Visibility);
+                batteryPanel!.Update(devices, state, config.Visibility, config.LowBattery.ClearThreshold);
         };
         monitor.Alert += (device, threshold) =>
         {
@@ -258,9 +258,10 @@ internal sealed class App : Application
     {
         if (batteryWindow is null)
         {
-            batteryPanel = new(monitor.RequestRefresh);
+            batteryPanel = new(MenuStyles, monitor.RequestRefresh);
             batteryWindow = new(batteryPanel,
-                () => batteryPanel.Update(monitor.Devices, monitor.State, config.Visibility), "蓝电兽 · 蓝牙电量");
+                () => batteryPanel.Update(monitor.Devices, monitor.State, config.Visibility, config.LowBattery.ClearThreshold),
+                "蓝电兽 · 蓝牙电量");
         }
 
         // The menu closes on Click. Activate the panel once that input has finished routing.
