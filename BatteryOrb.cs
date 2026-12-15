@@ -9,6 +9,8 @@ internal sealed class BatteryOrb : FrameworkElement
 {
     public const double Diameter = 46;
     private const double RingRadius = 19;
+    private const double RingThickness = 2.6;
+    private const int HighLevel = 60;
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
     private static readonly Typeface Type = new(new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI"), FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
@@ -35,10 +37,10 @@ internal sealed class BatteryOrb : FrameworkElement
         this.device = device;
         level = device.Battery;
         color = level is null ? Unknown : !device.Connected || device.IsCached ? Dim :
-            level > 60 ? High : level >= 20 ? Medium : Low;
+            level > HighLevel ? High : level >= BatteryDevice.LowLevel ? Medium : Low;
         label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
-        animated = device.Connected && !device.IsCached && level is > 60 or < 20;
-        critical = level is < 20;
+        animated = device.Connected && !device.IsCached && level is > HighLevel or < BatteryDevice.LowLevel;
+        critical = level is < BatteryDevice.LowLevel;
         readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
         var details = new ToolTip { Content = DetailText(device) };
         ToolTip = details;
@@ -85,7 +87,7 @@ internal sealed class BatteryOrb : FrameworkElement
         dc.DrawEllipse(Background, new Pen(Track, 2), Center, RingRadius, RingRadius);
         dc.DrawGeometry(null, new Pen(Track, 1), ScaleTicks);
         if (level is >= 100)
-            dc.DrawEllipse(null, new Pen(color, 2.6), Center, RingRadius, RingRadius);
+            dc.DrawEllipse(null, new Pen(color, RingThickness), Center, RingRadius, RingRadius);
         else if (level is > 0)
             DrawArc(dc, level.Value, critical ? 0.65 + 0.35 * pulse : 1);
 
@@ -134,7 +136,7 @@ internal sealed class BatteryOrb : FrameworkElement
                 SweepDirection.Clockwise, true, false);
         }
         geometry.Freeze();
-        var pen = new Pen(color, 2.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var pen = new Pen(color, RingThickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         dc.PushOpacity(opacity);
         dc.DrawGeometry(null, pen, geometry);
         dc.Pop();

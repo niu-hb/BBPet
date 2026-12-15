@@ -11,6 +11,7 @@ namespace BBPet;
 internal sealed class App : Application
 {
     private const string RestartArgument = "--recovered";
+    private static readonly TimeSpan RecoveryHandoverTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan FullscreenPollInterval = TimeSpan.FromMilliseconds(500);
 #if DEBUG
     internal static bool IsDebugBuild => true;
@@ -51,7 +52,7 @@ internal sealed class App : Application
         using var mutex = new Mutex(false, instance);
         bool recovered = args.Contains(RestartArgument);
         bool owns;
-        try { owns = mutex.WaitOne(recovered ? TimeSpan.FromSeconds(10) : TimeSpan.Zero); }
+        try { owns = mutex.WaitOne(recovered ? RecoveryHandoverTimeout : TimeSpan.Zero); }
         catch (AbandonedMutexException) { owns = true; }
         if (!owns)
         {

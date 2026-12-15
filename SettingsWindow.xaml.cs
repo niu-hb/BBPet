@@ -14,6 +14,7 @@ public partial class SettingsWindow : Window
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "BBPet";
     private const int Adaptive = 0;
+    private static readonly TimeSpan PetRescanDelay = TimeSpan.FromMilliseconds(350);
     private readonly Configuration config;
     private readonly PetCatalog catalog;
     private readonly Action apply;
@@ -155,7 +156,7 @@ public partial class SettingsWindow : Window
         try
         {
             // A copied skin arrives as a series of filesystem changes.
-            await Task.Delay(TimeSpan.FromMilliseconds(350), pending.Token);
+            await Task.Delay(PetRescanDelay, pending.Token);
             RescanPets();
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
