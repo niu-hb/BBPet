@@ -407,7 +407,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="操作宠物" Style="{StaticResource Heading}" />
-                                <TextBlock Text="单击宠物展开电量球，再单击一次播放进食动画。拖动宠物可调整位置。"
+                                <TextBlock Text="单击宠物展开电量球，再单击一次播放进食动画。单击某个电量球只吃掉这一个。进食时单击宠物可跳过动画并收起。拖动宠物可调整位置。"
                                            Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="右键宠物或托盘图标可刷新、打开设置或退出。双击托盘图标可显示宠物。"
                                            Style="{StaticResource HelpBody}" />

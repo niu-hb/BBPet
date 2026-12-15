@@ -57,7 +57,8 @@ internal sealed partial class PetWindow : Window
     private int eatingIndex;
     private Point movingOrigin;
     private Point aggregatePosition;
-    private (Point Start, bool IsFirstClick)? press;
+    private (Point Start, bool CanClick)? press;
+    private double clicksIgnoredUntil;
     private Point dragOrigin;
     private Point origin;
     private Point? home;
@@ -197,7 +198,8 @@ internal sealed partial class PetWindow : Window
         else if (IsExpanded)
         {
             foreach (var device in visible.Take(VisibleLimit))
-                orbs[device.Id].Orb.UpdateReading(device);
+                if (orbs.TryGetValue(device.Id, out var item))
+                    item.Orb.UpdateReading(device);
         }
         UpdateLabels(Now);
     }
@@ -229,6 +231,7 @@ internal sealed partial class PetWindow : Window
     {
         stage = Stage.Idle;
         stageStart = Now;
+        eaten.Clear();
         alertText = alertDeviceId = null;
         alerts.Clear();
         ClearOrbits();
@@ -250,17 +253,12 @@ internal sealed partial class PetWindow : Window
             BuildOrbits();
             refresh();
         }
-        else if (stage == Stage.Expanded && visible.Length > 0)
-        {
-            overflow.IsOpen = false;
-            stage = Stage.Eating;
-            if (alertText is not null)
-                alertUntil = double.PositiveInfinity;
-            eatingIndex = 0;
-            BeginBite(Now);
-        }
+        else if (stage == Stage.Expanded && UneatenDevices() is { Length: > 0 } remaining)
+            StartMeal(remaining, selected: false);
         else if (stage == Stage.Expanded)
             Collapse();
+        else
+            EndMeal(Now);
     }
 
     private void BuildOrbits()
@@ -271,9 +269,12 @@ internal sealed partial class PetWindow : Window
         var positions = PetLayout.DevicePositions(Sprite, ScreenInScene, total);
         for (int i = 0; i < Math.Min(visible.Length, VisibleLimit); i++)
         {
+            if (eaten.Contains(visible[i].Id))
+                continue;
             var position = positions[i];
             var orb = new BatteryOrb(visible[i], config.LowBattery.ClearThreshold);
             orbs.Add(visible[i].Id, (orb, position));
+            EatOnClick(orb, visible[i].Id);
             Attach(orb, position);
         }
         if (total > VisibleLimit)
@@ -359,7 +360,7 @@ internal sealed partial class PetWindow : Window
     private void BeginBite(double start)
     {
         stageStart = start;
-        var current = visible[eatingIndex];
+        var current = meal[eatingIndex];
         if (orbs.Remove(current.Id, out var item))
         {
             moving = item.Orb;
@@ -369,7 +370,7 @@ internal sealed partial class PetWindow : Window
         {
             moving = new BatteryOrb(current, config.LowBattery.ClearThreshold);
             movingOrigin = aggregatePosition;
-            UpdateAggregate(visible.Length - eatingIndex - 1);
+            UpdateAggregate(meal.Count - eatingIndex - 1);
             Attach(moving, movingOrigin);
         }
         Panel.SetZIndex(moving, 3);
@@ -401,31 +402,14 @@ internal sealed partial class PetWindow : Window
     private void AdvanceAnimation(double now)
     {
         if (stage == Stage.Burping && now - stageStart >= BurpSeconds)
-        {
-            stage = Stage.Idle;
-            stageStart = now;
-            if (alertText is not null)
-                alertUntil = now + AlertSeconds;
-            UpdateDevices(allDevices, bluetooth);
-            UpdateViewport();
-        }
+            EndMeal(now);
 
         double duration = Math.Max(MinimumEatSeconds, pet.Duration("eat"));
         while (stage == Stage.Eating && now - stageStart >= duration)
         {
             scene.Children.Remove(moving);
             moving = null;
-            double next = stageStart + duration;
-            eatingIndex++;
-            if (eatingIndex == visible.Length)
-            {
-                stage = Stage.Burping;
-                stageStart = next;
-                ClearOrbits();
-                UpdateViewport();
-            }
-            else
-                BeginBite(next);
+            FinishBite(stageStart + duration);
         }
         if (moving is not null)
         {
@@ -490,7 +474,7 @@ internal sealed partial class PetWindow : Window
         string? text = stage switch
         {
             Stage.Burping => "嗝～吃饱了！",
-            Stage.Eating => $"{visible[eatingIndex].Name} · {visible[eatingIndex].Status}",
+            Stage.Eating => $"{meal[eatingIndex].Name} · {meal[eatingIndex].Status}",
             _ => alertText ?? StatusMessage()
         };
         bubble.BorderBrush = alertText is not null && stage is Stage.Idle or Stage.Expanded
