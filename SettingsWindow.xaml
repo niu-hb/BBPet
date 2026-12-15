@@ -277,7 +277,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="蓝牙设备">
+            <TabItem x:Name="DevicesTab" Header="蓝牙设备">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
                         <Border Style="{StaticResource Card}">
@@ -316,6 +316,17 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Text="低电量提醒" Style="{StaticResource Heading}" />
+                                <UniformGrid Columns="2" Margin="0,0,0,10">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <Label Target="{Binding ElementName=Thresholds}" Content="提醒电量（%，逗号分隔）" Padding="0,0,0,4" />
+                                        <TextBox x:Name="Thresholds" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <Label Target="{Binding ElementName=Cooldown}" Content="同一档重复提醒间隔（分钟）" Padding="0,0,0,4" />
+                                        <TextBox x:Name="Cooldown" />
+                                    </StackPanel>
+                                </UniformGrid>
                                 <Label Target="{Binding ElementName=NotificationMode}" Content="低电量 Windows 通知" Padding="0" />
                                 <ComboBox x:Name="NotificationMode" />
                                 <TextBlock x:Name="LowBatteryHelp" Style="{StaticResource HelpBody}" />

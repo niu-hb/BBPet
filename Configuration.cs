@@ -32,7 +32,13 @@ internal sealed record WindowSettings(double? X = null, double? Y = null,
 internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30,
     BatteryNotificationMode NotificationMode = BatteryNotificationMode.WhenPetHidden)
 {
+    public const int ClearMargin = 5;
+    public const int MaximumThreshold = 100 - ClearMargin;
+    public const int MaximumTiers = 5;
+    public const int MaximumCooldownMinutes = 1440;
     public static LowBatterySettings Default => new([15, 10, 5]);
+    public static bool AreThresholdsAllowed(int[] values) =>
+        values.Length is > 0 and <= MaximumTiers && values.All(x => x is > 0 and <= MaximumThreshold);
 }
 internal enum BatterySource { WindowsProperty, Gatt }
 internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null,

@@ -5,9 +5,7 @@ internal enum BluetoothState { Checking, Ready, NoAdapter, RadioOff, Unavailable
 internal sealed record BatteryDevice(string Id, string Name, bool Connected, int? Battery,
     DateTimeOffset? ReadAt = null, BatterySource? Source = null, bool IsCached = false)
 {
-    public const int LowLevel = 20;
     private static readonly TimeSpan FreshReading = TimeSpan.FromMinutes(1);
-
     public static bool ShouldShow(BatteryDevice device, ConnectionScope connectionScope, UnknownHandling unknownHandling)
     {
         if (connectionScope == ConnectionScope.ConnectedOnly && !device.Connected)
