@@ -49,7 +49,7 @@ internal sealed class TrayIcon : IDisposable
                 IconDataMembers.UseLegacyToolTips,
             CallbackMessageId = CallbackMessage,
             IconHandle = this.icon.Handle,
-            ToolTipText = "蓝电兽 BBPet",
+            ToolTipText = TrayBatteryTip.Title,
             TaskbarIconGuid = IconIdForPath(Environment.ProcessPath ?? AppContext.BaseDirectory)
         };
         Register();
@@ -93,6 +93,18 @@ internal sealed class TrayIcon : IDisposable
         data.IconHandle = next.Handle;
         icon.Dispose();
         icon = next;
+    }
+
+    public void UpdateTip(string text)
+    {
+        if (data.ToolTipText == text)
+            return;
+        // Keep the text for the next registration if Explorer is restarting.
+        data.ToolTipText = text;
+        var update = data;
+        update.ValidMembers = GuidFlag | IconDataMembers.Tip | IconDataMembers.UseLegacyToolTips;
+        if (IsRegistered && !ShellNotifyIcon(NotifyCommand.Modify, ref update))
+            ConfigurationStore.Log("更新 Windows 托盘提示失败");
     }
 
     public void ShowWarning(string title, string text)

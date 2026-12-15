@@ -130,6 +130,7 @@ internal sealed class App : Application
         {
             pet.UpdateDevices(devices, state);
             settings?.UpdateDeviceDetails(devices);
+            tray?.UpdateTip(TrayBatteryTip.Build(devices, state, config.Visibility));
             if (batteryWindow?.IsVisible == true)
                 batteryPanel!.Update(devices, state, config.Visibility);
         };
@@ -213,7 +214,7 @@ internal sealed class App : Application
     private Action PopulateMenu(ItemsControl menu, bool trayMenu)
     {
         if (trayMenu)
-            Add("快速查看电量", "\uE83F", () => OpenBatteryPanel(menu.PointToScreen(new Point(menu.ActualWidth, 0))));
+            Add("查看电量", "\uE83F", () => OpenBatteryPanel(menu.PointToScreen(new Point(menu.ActualWidth, 0))));
         MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
         Add("开始散步", "\uE805", StartWalk);
         Add("原地卧趴", "\uE769", pet.StopWalk);
