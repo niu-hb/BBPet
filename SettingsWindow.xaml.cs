@@ -69,7 +69,7 @@ public partial class SettingsWindow : Window
         Fill(NotificationMode, config.LowBattery.NotificationMode,
             (BatteryNotificationMode.WhenPetHidden, "仅在宠物隐藏时发送"),
             (BatteryNotificationMode.Always, "始终发送"), (BatteryNotificationMode.Off, "关闭 Windows 通知"));
-        LowBatteryHelp.Text = $"电量降至 {string.Join("、", config.LowBattery.Thresholds.OrderDescending().Select(x => $"{x}%"))} 时分级提醒。";
+        InitializeLowBattery();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
         InitializeShortcuts();
         StartWatchingPets();
@@ -292,6 +292,9 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (ReadLowBattery() is not { } lowBattery)
+            return;
+
         int selectedRate = (int)Rate.SelectedValue;
         var draft = new Configuration
         {
@@ -309,7 +312,7 @@ public partial class SettingsWindow : Window
             },
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),
-            LowBattery = config.LowBattery with { NotificationMode = (BatteryNotificationMode)NotificationMode.SelectedValue },
+            LowBattery = lowBattery,
             Devices = new()
             {
                 Order = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToList(),

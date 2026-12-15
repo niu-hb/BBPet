@@ -270,7 +270,7 @@ internal sealed partial class PetWindow : Window
         for (int i = 0; i < Math.Min(visible.Length, VisibleLimit); i++)
         {
             var position = positions[i];
-            var orb = new BatteryOrb(visible[i]);
+            var orb = new BatteryOrb(visible[i], config.LowBattery.ClearThreshold);
             orbs.Add(visible[i].Id, (orb, position));
             Attach(orb, position);
         }
@@ -365,7 +365,7 @@ internal sealed partial class PetWindow : Window
         }
         else
         {
-            moving = new BatteryOrb(current);
+            moving = new BatteryOrb(current, config.LowBattery.ClearThreshold);
             movingOrigin = aggregatePosition;
             UpdateAggregate(visible.Length - eatingIndex - 1);
             Attach(moving, movingOrigin);
@@ -480,7 +480,7 @@ internal sealed partial class PetWindow : Window
             }
         }
 
-        bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery is < BatteryDevice.LowLevel);
+        bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery < config.LowBattery.ClearThreshold);
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
         bool markerChanged = badge.Text != marker;
         badge.Text = marker;

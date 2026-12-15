@@ -32,15 +32,15 @@ internal sealed class BatteryOrb : FrameworkElement
     private BatteryDevice? device;
     private double seconds;
 
-    public BatteryOrb(BatteryDevice device)
+    public BatteryOrb(BatteryDevice device, int lowLevel)
     {
         this.device = device;
         level = device.Battery;
         color = level is null ? Unknown : !device.Connected || device.IsCached ? Dim :
-            level > HighLevel ? High : level >= BatteryDevice.LowLevel ? Medium : Low;
+            level < lowLevel ? Low : level > HighLevel ? High : Medium;
         label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
-        animated = device.Connected && !device.IsCached && level is > HighLevel or < BatteryDevice.LowLevel;
-        critical = level is < BatteryDevice.LowLevel;
+        animated = device.Connected && !device.IsCached && (level > HighLevel || level < lowLevel);
+        critical = level < lowLevel;
         readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
         var details = new ToolTip { Content = DetailText(device) };
         ToolTip = details;
