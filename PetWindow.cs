@@ -60,6 +60,8 @@ internal sealed partial class PetWindow : Window
     private (Point Start, bool IsFirstClick)? press;
     private Point dragOrigin;
     private Point origin;
+    private Point? home;
+    private Point? displacedFrom;
     private Rect normalSprite;
     private Rect rightFacingSprite;
     private Rect walkSprite;

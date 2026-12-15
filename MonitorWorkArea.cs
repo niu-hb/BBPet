@@ -7,14 +7,18 @@ internal static class MonitorWorkArea
 {
     private const uint NearestMonitor = 2;
 
-    public static Rect? At(Point pixels)
+    public static Rect? At(Point pixels) => Find(pixels) is { } info ? ToRect(info.Work) : null;
+
+    public static Rect? BoundsAt(Point pixels) => Find(pixels) is { } info ? ToRect(info.Monitor) : null;
+
+    private static MonitorInfo? Find(Point pixels)
     {
         IntPtr monitor = MonitorFromPoint(new NativePoint((int)Math.Round(pixels.X), (int)Math.Round(pixels.Y)),
             NearestMonitor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
             return null;
-        return new Rect(new Point(info.Work.Left, info.Work.Top), new Point(info.Work.Right, info.Work.Bottom));
+        return info;
     }
 
     public static Rect? BoundsForWindow(IntPtr window)
@@ -23,9 +27,11 @@ internal static class MonitorWorkArea
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
             return null;
-        return new Rect(new Point(info.Monitor.Left, info.Monitor.Top),
-            new Point(info.Monitor.Right, info.Monitor.Bottom));
+        return ToRect(info.Monitor);
     }
+
+    private static Rect ToRect(NativeRect bounds) =>
+        new(new Point(bounds.Left, bounds.Top), new Point(bounds.Right, bounds.Bottom));
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct NativePoint(int X, int Y);

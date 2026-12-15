@@ -12,9 +12,50 @@ internal sealed partial class PetWindow
         const double Margin = 12;
         origin = new(config.Window.X ?? work.Right - Sprite.Right * scale - Margin,
             config.Window.Y ?? work.Bottom - Sprite.Bottom * scale - Margin);
-        origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
+        home = config.Window.X is null && config.Window.Y is null ? origin : null;
+        MoveOnScreen(origin);
         placed = true;
         UpdateViewport();
+    }
+
+    public void HandleDisplayChange()
+    {
+        // A drag keeps the pet within the desktop and stores the new position when it ends.
+        if (!placed || press is not null)
+            return;
+        if (origin == home)
+            Place();
+        else
+            MoveOnScreen(displacedFrom ?? origin);
+        // Windows may have moved the window itself, so always apply the position again.
+        PositionWindow();
+        if (pose == Pose.Walking)
+        {
+            displacedFrom = null;
+            walkSpeed = 0;
+            ChooseWalkTarget();
+        }
+        if (IsExpanded)
+            BuildOrbits();
+        else
+            UpdateViewport();
+    }
+
+    private void MoveOnScreen(Point desired)
+    {
+        origin = PetLayout.ClampPet(desired, Sprite, scale, NearestMonitor(desired));
+        // Games change the resolution and laptops are undocked temporarily. Return once the display is back.
+        displacedFrom = origin == desired ? null : desired;
+    }
+
+    // The virtual desktop can contain gaps between monitors of different sizes, so use a real monitor.
+    private Rect NearestMonitor(Point petOrigin)
+    {
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is not { } target)
+            return Desktop;
+        Point center = petOrigin + new Vector(Sprite.Left + Sprite.Width / 2, Sprite.Top + Sprite.Height / 2) * scale;
+        return MonitorWorkArea.BoundsAt(target.TransformToDevice.Transform(center)) is { } pixels
+            ? Rect.Transform(pixels, target.TransformFromDevice) : Desktop;
     }
 
     private static Rect Desktop => new(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
@@ -103,6 +144,7 @@ internal sealed partial class PetWindow
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
         dragging = true;
+        displacedFrom = null;
         origin = PetLayout.ClampPet(dragOrigin + delta, Sprite, scale, Desktop);
         PositionWindow();
     }
