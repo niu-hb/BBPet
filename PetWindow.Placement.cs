@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -130,7 +131,7 @@ internal sealed partial class PetWindow
             return;
         if (pose != Pose.Sitting)
             SetPose(Pose.Sitting);
-        press = (DesktopPointer(e), e.ClickCount == 1);
+        press = (DesktopPointer(e), Now >= clicksIgnoredUntil);
         dragOrigin = origin;
         e.Handled = true;
     }
@@ -153,11 +154,16 @@ internal sealed partial class PetWindow
     {
         if (press is not { } gesture)
             return;
-        bool clicked = gesture.IsFirstClick && !dragging;
+        bool clicked = gesture.CanClick && !dragging;
         EndDrag();
         image.ReleaseMouseCapture();
         if (clicked)
+        {
+            // ClickCount restarts when the window moves under the pointer, which happens whenever orbs appear.
+            // Ignore the rest of a double-click by time so that it cannot trigger the next step.
+            clicksIgnoredUntil = Now + TimeSpan.FromMilliseconds(GetDoubleClickTime()).TotalSeconds;
             Advance();
+        }
         e.Handled = true;
     }
 
@@ -177,4 +183,7 @@ internal sealed partial class PetWindow
         config.Window = config.Window with { X = origin.X, Y = origin.Y };
         save();
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetDoubleClickTime();
 }
