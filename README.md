@@ -58,8 +58,10 @@ Get-FileHash ./dist/BBPet-win-x64.zip -Algorithm SHA256
 
 校验值应与 `dist/BBPet-win-x64.zip.sha256` 中的值一致。
 
+需要写入版本号时，用 `-Version` 指定，例如 `./scripts/Publish-Portable.ps1 -Version 1.2.3`。省略时版本号为 `0.0.0-dev`。
+
 ## CI 与发版
 
-[构建与发布工作流](.github/workflows/build-release.yml) 会在面向 `main` 的 PR、推送 `main` 或手动运行时构建免安装包。推送 `v*` 标签时，工作流会验证 ZIP 校验值并创建 GitHub Release，附上 ZIP 和 SHA-256 校验文件。例如，`v1.0.0` 发布正式版，`v1.0.0-rc.1` 发布预发行版。
+[构建与发布工作流](.github/workflows/build-release.yml) 会在面向 `main` 的 PR、推送 `main` 或手动运行时构建免安装包。推送 `v*` 标签时，工作流会验证 ZIP 校验值并创建 GitHub Release，附上 ZIP 和 SHA-256 校验文件。例如，`v1.0.0` 发布正式版，`v1.0.0-rc.1` 发布预发行版。标签去掉开头的 `v` 后会写入程序的文件版本和产品版本，因此须使用 `主版本.次版本.修订号` 格式，否则构建会失败。
 
 本项目使用 SHA-256 Git 对象格式。配置新的远端仓库时请选择相同的对象格式。

@@ -31,7 +31,9 @@ jobs:
         run: |
           dotnet --info
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/Publish-Portable.ps1
+          $package = @{}
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $package.Version = $env:GITHUB_REF_NAME -replace '^v' }
+          ./scripts/Publish-Portable.ps1 @package
 
       - name: Upload portable package
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

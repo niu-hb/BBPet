@@ -1,8 +1,13 @@
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '..\dist'),
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') {
+    throw "Version '$Version' must look like 1.2.3 or 1.2.3-rc.1."
+}
+$versionArguments = @(if ($Version) { "-p:Version=$Version" })
 $projectDirectory = Split-Path -Parent $PSScriptRoot
 $projectFile = Join-Path $projectDirectory 'BBPet.csproj'
 $destination = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
@@ -18,7 +23,7 @@ try {
     dotnet restore $projectFile --locked-mode
     if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed ($LASTEXITCODE)." }
 
-    dotnet publish $projectFile --configuration Release --no-restore -p:PublishProfile=Portable --output $publishPath
+    dotnet publish $projectFile --configuration Release --no-restore -p:PublishProfile=Portable --output $publishPath @versionArguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)." }
 
     $zip = Join-Path $staging $zipName
