@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
     private BatteryDevice? dragDevice;
     private Point dragStart;
     private bool selecting;
+    private string? unavailablePet;
     private FileSystemWatcher? petWatcher;
     private CancellationTokenSource? rescan;
     private bool closed;
@@ -88,12 +89,17 @@ public partial class SettingsWindow : Window
         source.SelectedValue = selected;
     }
 
-    private void LoadPets(string? selection)
+    private void LoadPets(string selection)
     {
         Pet.ItemsSource = catalog.Available;
-        Pet.SelectedValue = selection ?? config.CurrentPet;
-        if (Pet.SelectedIndex < 0)
-            Pet.SelectedValue = config.CurrentPet;
+        Pet.SelectedValue = selection;
+        if (Pet.SelectedIndex >= 0)
+        {
+            unavailablePet = null;
+            return;
+        }
+        unavailablePet = selection;
+        Pet.SelectedValue = PetCatalog.DefaultPet;
     }
 
     private void OpenPets(object sender, RoutedEventArgs e)
@@ -116,8 +122,11 @@ public partial class SettingsWindow : Window
 
     private void RescanPets()
     {
-        string? selected = Pet.SelectedValue as string;
-        catalog.Refresh(config);
+        // Files being copied or edited can make a pet briefly unavailable. Select it again once it loads.
+        string selected = (string)Pet.SelectedValue;
+        if (selected == PetCatalog.DefaultPet && unavailablePet is not null)
+            selected = unavailablePet;
+        catalog.Refresh();
         LoadPets(selected);
     }
 

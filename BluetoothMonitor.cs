@@ -103,6 +103,28 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         }
     }
 
+    private static bool HasStopped(DeviceWatcher watcher) =>
+        watcher.Status is DeviceWatcherStatus.Aborted or DeviceWatcherStatus.Stopped;
+
+    // Windows aborts the watchers when its Bluetooth services restart. Enumerate again instead of staying unavailable.
+    private void RestartStoppedWatchers()
+    {
+        if (!enumerationFailed || watchers.Count == 0 || !watchers.All(HasStopped))
+            return;
+        endpoints.Clear();
+        enumerated = 0;
+        enumerationFailed = false;
+        foreach (var watcher in watchers)
+        {
+            try { watcher.Start(); }
+            catch (Exception error)
+            {
+                enumerationFailed = true;
+                ConfigurationStore.Log("重新启动蓝牙设备监视失败", error);
+            }
+        }
+    }
+
     private void QueueChange(Action change) => QueueChange(() =>
     {
         change();
@@ -141,10 +163,12 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception error) { ConfigurationStore.Log("蓝牙轮询意外终止", error); }
     }
 
     private async Task RefreshAsync(bool forced, CancellationToken cancellation)
     {
+        RestartStoppedWatchers();
         state = await ReadAdapterStateAsync(cancellation);
         if (state != BluetoothState.Ready)
         {
@@ -211,7 +235,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         var current = await adapter.GetRadioAsync().AsTask(deadline.Token);
         if (current is { State: RadioState.Off or RadioState.Disabled })
             return BluetoothState.RadioOff;
-        if (enumerationFailed && watchers.All(x => x.Status is DeviceWatcherStatus.Aborted or DeviceWatcherStatus.Stopped))
+        if (enumerationFailed && watchers.All(HasStopped))
             return BluetoothState.Unavailable;
         return enumerated < activeWatchers && !enumerationFailed ? BluetoothState.Checking : BluetoothState.Ready;
     }
@@ -385,7 +409,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
                 var last = WithLatestReadTime(id, entry);
                 bool usable = group.Connected
                     ? last.ReadAt is DateTimeOffset readAt && now - readAt < OnlineCacheLifetime
-                    : last.DisconnectedAt is DateTimeOffset disconnected && now - disconnected < OfflineLifetime;
+                    // Use the reading time: DisconnectedAt restarts if the device went offline while BBPet was closed.
+                    : (last.ReadAt ?? last.DisconnectedAt) is DateTimeOffset recorded && now - recorded < OfflineLifetime;
                 if (usable)
                     return new BatteryDevice(id, group.Name, group.Connected, cached, last.ReadAt, last.Source, IsCached: true);
             }

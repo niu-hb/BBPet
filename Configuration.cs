@@ -69,7 +69,7 @@ internal sealed class Configuration
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||
             LowBattery.ClearThreshold > 100 || LowBattery.CooldownMinutes <= 0 ||
-            Devices.Cache.Values.Any(x => x is null || x.LastBattery is < 0 or > 100) ||
+            Devices.Order.Any(x => x is null) || Devices.Cache.Values.Any(x => x is null || x.LastBattery is < 0 or > 100) ||
             AlertState.Values.Any(x => x?.ThresholdTimes is null))
             throw new JsonException("配置值无效。");
     }
@@ -100,6 +100,7 @@ internal sealed class ConfigurationStore
             PortableDataImport.Run(Path.Combine(AppContext.BaseDirectory, "data"), Root);
     }
 
+    // Read failures reach the caller: continuing with defaults would let the next save overwrite intact settings.
     public Configuration Load()
     {
         try
@@ -114,11 +115,6 @@ internal sealed class ConfigurationStore
             try { File.Move(ConfigPath, ConfigPath + $".invalid-{DateTime.UtcNow:yyyyMMddHHmmssfff}"); }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             { Log("备份配置失败", failure); }
-            return new();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Log("读取配置失败", error);
             return new();
         }
     }

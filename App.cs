@@ -96,18 +96,21 @@ internal sealed class App : Application
             Quit();
             return;
         }
-        try { store.Initialize(); }
+        try
+        {
+            store.Initialize();
+            config = store.Load();
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            ConfigurationStore.Log("初始化或迁移用户数据失败", error);
-            MessageBox.Show($"无法初始化或迁移 %AppData%\\{ProfileName} 中的数据，请检查文件夹写入权限后重试。",
+            ConfigurationStore.Log("初始化、迁移或读取用户数据失败", error);
+            MessageBox.Show($"无法初始化、迁移或读取 %AppData%\\{ProfileName} 中的数据，请检查文件夹读写权限或文件占用后重试。",
                 "蓝电兽", MessageBoxButton.OK, MessageBoxImage.Error);
             Quit(1);
             return;
         }
-        config = store.Load();
         catalog = new();
-        catalog.Refresh(config);
+        catalog.Refresh();
         monitor = new(config, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
         pet = new(config, definition, Save, monitor.RequestRefresh);
@@ -164,6 +167,14 @@ internal sealed class App : Application
             if (config.AutoStart)
                 SettingsWindow.TrySetAutoStart(true);
         }
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        // WPF closes every window next. Without this flag the pet would treat it as a request to hide and save that state.
+        if (!e.Cancel)
+            exiting = true;
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -250,11 +261,12 @@ internal sealed class App : Application
         }
 
         // The menu closes on Click. Activate the panel once that input has finished routing.
-        Dispatcher.InvokeAsync(() =>
+        // BeginInvoke reports failures to the unhandled exception handler. InvokeAsync would hide them in its task.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             batteryWindow.OpenAt((int)anchor.X, (int)anchor.Y);
             monitor.RequestRefresh();
-        }, DispatcherPriority.Background);
+        });
     }
 
     private void ToggleAutoStart()
@@ -360,7 +372,7 @@ internal sealed class App : Application
     {
         if (settings is null)
         {
-            catalog.Refresh(config);
+            catalog.Refresh();
             settings = new(config, catalog, monitor.Devices, hotkeys!, draft =>
             {
                 catalog.GetCurrent(draft);

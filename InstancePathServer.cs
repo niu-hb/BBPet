@@ -44,8 +44,12 @@ internal sealed class InstancePathServer : IDisposable
             while (!cancellation.IsCancellationRequested)
             {
                 using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, Options);
-                await pipe.WaitForConnectionAsync(cancellation).ConfigureAwait(false);
-                try { await pipe.WriteAsync(response, cancellation).ConfigureAwait(false); }
+                // A client can leave while connecting or reading. That must not stop the service for later launches.
+                try
+                {
+                    await pipe.WaitForConnectionAsync(cancellation).ConfigureAwait(false);
+                    await pipe.WriteAsync(response, cancellation).ConfigureAwait(false);
+                }
                 catch (IOException error) { ConfigurationStore.Log("返回当前 BBPet 实例路径失败", error); }
             }
         }
