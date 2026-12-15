@@ -30,6 +30,7 @@ internal sealed partial class PetWindow
         if (stage != Stage.Idle)
             Collapse();
         walkSpeed = walkAnimationSeconds = 0;
+        displacedFrom = null;
         SetPose(Pose.Walking);
         lastWalkFrame = poseStart;
         ChooseWalkTarget();

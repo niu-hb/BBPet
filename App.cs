@@ -160,6 +160,7 @@ internal sealed class App : Application
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome);
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         if (!IsDebugBuild)
         {
             instancePathServer = new InstancePathServer(instancePipe, executablePath);
@@ -180,6 +181,7 @@ internal sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.PowerModeChanged -= OnPowerChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         instancePathServer?.Dispose();
         activationWait?.Unregister(null);
         monitor?.Dispose();
@@ -408,6 +410,10 @@ internal sealed class App : Application
         if (e.Mode == PowerModes.Resume)
             Dispatcher.BeginInvoke(monitor.RequestRefresh);
     }
+
+    // WPF refreshes its cached screen metrics from the same notification. Let that finish first.
+    private void OnDisplayChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, pet.HandleDisplayChange);
 
     private void Save() => store.Save(config);
 
