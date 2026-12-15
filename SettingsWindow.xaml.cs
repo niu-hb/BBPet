@@ -320,7 +320,7 @@ public partial class SettingsWindow : Window
                 Cache = config.Devices.Cache,
                 MutedAlerts = mutedDevices
             },
-            AlertState = config.AlertState
+            AlertState = ReferenceEquals(lowBattery.Thresholds, config.LowBattery.Thresholds) ? config.AlertState : []
         };
         if (!TryCommitSettings(draft))
             return;
@@ -340,6 +340,8 @@ public partial class SettingsWindow : Window
         config.AutoStart = draft.AutoStart;
         config.Hotkeys = draft.Hotkeys;
         config.LowBattery = draft.LowBattery;
+        if (!ReferenceEquals(draft.AlertState, config.AlertState))
+            config.AlertState.Clear();
         config.Devices.Order.Clear();
         config.Devices.Order.AddRange(draft.Devices.Order);
         config.Devices.Aliases.Clear();

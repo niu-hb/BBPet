@@ -118,9 +118,7 @@ internal sealed class ConfigurationStore
         catch (JsonException error)
         {
             Log("配置无效，使用默认值", error);
-            try { File.Move(ConfigPath, ConfigPath + $".invalid-{DateTime.UtcNow:yyyyMMddHHmmssfff}"); }
-            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-            { Log("备份配置失败", failure); }
+            File.Move(ConfigPath, ConfigPath + $".invalid-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
             return new();
         }
     }

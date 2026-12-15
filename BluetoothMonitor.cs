@@ -19,9 +19,16 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     private static readonly TimeSpan ReadingCheckpointInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan UnsupportedInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SystemIdleThreshold = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan WatcherRetryInterval = TimeSpan.FromSeconds(10);
 
-    private sealed record Endpoint(DeviceInformation Information, bool IsBle);
+    private sealed record Endpoint(DeviceInformation Information, bool IsBle, DeviceWatcher Watcher);
     private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses);
+    private sealed class WatcherState
+    {
+        public bool Enumerated { get; set; }
+        public bool RestartPending { get; set; } = true;
+    }
+
     private sealed class Reading
     {
         public int? Value { get; set; }
@@ -34,14 +41,12 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
 
     private readonly Dictionary<string, Endpoint> endpoints = [];
     private readonly Dictionary<string, Reading> readings = [];
-    private readonly List<DeviceWatcher> watchers = [];
+    private readonly Dictionary<DeviceWatcher, WatcherState> watchers = [];
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim wake = new(0, 1);
     private BluetoothState state = BluetoothState.Checking;
     private bool disposed;
-    private int enumerated;
-    private bool enumerationFailed;
-    private int activeWatchers;
+    private DateTimeOffset watcherRetryAt;
     private bool dirty;
     private bool refreshAll;
 
@@ -75,10 +80,11 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         {
             var watcher = DeviceInformation.CreateWatcher(selector,
                 [ConnectedProperty, ContainerProperty, AddressProperty], DeviceInformationKind.AssociationEndpoint);
-            watcher.Added += (_, info) => QueueChange(() => endpoints[info.Id] = new(info, isBle));
+            var status = new WatcherState();
+            watcher.Added += (_, info) => QueueChange(() => endpoints[info.Id] = new(info, isBle, watcher));
             watcher.Updated += (_, update) => QueueChange(() =>
             {
-                if (!endpoints.TryGetValue(update.Id, out var endpoint))
+                if (!endpoints.TryGetValue(update.Id, out var endpoint) || endpoint.Watcher != watcher)
                     return false;
                 bool connected = IsConnected(endpoint.Information);
                 bool paired = endpoint.Information.Pairing.IsPaired;
@@ -89,37 +95,62 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
                     paired != endpoint.Information.Pairing.IsPaired || name != endpoint.Information.Name ||
                     id != DeviceId(endpoint.Information);
             });
-            watcher.Removed += (_, update) => QueueChange(() => endpoints.Remove(update.Id));
-            watcher.EnumerationCompleted += (_, _) => QueueChange(() => enumerated++);
-            watcher.Stopped += (_, _) => QueueChange(() => enumerationFailed = true);
+            watcher.Removed += (_, update) => QueueChange(() =>
+                endpoints.TryGetValue(update.Id, out var endpoint) && endpoint.Watcher == watcher && endpoints.Remove(update.Id));
+            watcher.EnumerationCompleted += (_, _) => QueueChange(() =>
+            {
+                if (watcher.Status == DeviceWatcherStatus.EnumerationCompleted)
+                    status.Enumerated = true;
+            });
+            watcher.Stopped += (_, _) => QueueChange(() =>
+            {
+                if (!CanStart(watcher))
+                    return;
+                status.Enumerated = false;
+                status.RestartPending = true;
+                RemoveEndpoints(watcher);
+                Wake();
+            });
+            watchers.Add(watcher, status);
             watcher.Start();
-            watchers.Add(watcher);
-            activeWatchers++;
+            status.RestartPending = false;
         }
         catch (Exception error)
         {
-            enumerationFailed = true;
             ConfigurationStore.Log("启动蓝牙设备监视失败", error);
         }
     }
 
-    private static bool HasStopped(DeviceWatcher watcher) =>
-        watcher.Status is DeviceWatcherStatus.Aborted or DeviceWatcherStatus.Stopped;
+    private static bool CanStart(DeviceWatcher watcher) =>
+        watcher.Status is DeviceWatcherStatus.Created or DeviceWatcherStatus.Aborted or DeviceWatcherStatus.Stopped;
 
-    // Windows aborts the watchers when its Bluetooth services restart. Enumerate again instead of staying unavailable.
+    private void RemoveEndpoints(DeviceWatcher watcher)
+    {
+        foreach (string id in endpoints.Where(entry => entry.Value.Watcher == watcher).Select(entry => entry.Key).ToArray())
+            endpoints.Remove(id);
+    }
+
+    // Recover each watcher independently so a working Bluetooth transport keeps its devices.
     private void RestartStoppedWatchers()
     {
-        if (!enumerationFailed || watchers.Count == 0 || !watchers.All(HasStopped))
+        var now = DateTimeOffset.UtcNow;
+        if (now < watcherRetryAt)
             return;
-        endpoints.Clear();
-        enumerated = 0;
-        enumerationFailed = false;
-        foreach (var watcher in watchers)
+        // Wait for the Stopped callback to drain the previous enumeration before starting again.
+        var stopped = watchers.Where(entry => entry.Value.RestartPending && CanStart(entry.Key)).ToArray();
+        if (stopped.Length == 0)
+            return;
+        watcherRetryAt = now + WatcherRetryInterval;
+        foreach (var (watcher, status) in stopped)
         {
-            try { watcher.Start(); }
+            RemoveEndpoints(watcher);
+            try
+            {
+                watcher.Start();
+                status.RestartPending = false;
+            }
             catch (Exception error)
             {
-                enumerationFailed = true;
                 ConfigurationStore.Log("重新启动蓝牙设备监视失败", error);
             }
         }
@@ -135,7 +166,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     {
         if (disposed)
             return;
-        if (change() && (enumerated >= activeWatchers || enumerationFailed))
+        if (change() && watchers.All(entry => entry.Value.Enumerated || CanStart(entry.Key)))
             Wake();
     });
 
@@ -159,7 +190,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
                 var options = config.Polling;
                 int seconds = expanded() ? options.ExpandedIntervalSec : IsSystemIdle()
                     ? options.IdleIntervalSec : options.ActiveIntervalSec;
-                await wake.WaitAsync(TimeSpan.FromSeconds(seconds), cancellation);
+                var interval = TimeSpan.FromSeconds(seconds);
+                if (watchers.Keys.Any(CanStart) && interval > WatcherRetryInterval)
+                    interval = WatcherRetryInterval;
+                await wake.WaitAsync(interval, cancellation);
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
@@ -227,17 +261,21 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         {
             var radios = await Radio.GetRadiosAsync().AsTask(deadline.Token);
             var bluetooth = radios.FirstOrDefault(x => x.Kind == RadioKind.Bluetooth);
-            var result = bluetooth is null ? BluetoothState.NoAdapter :
-                bluetooth.State == RadioState.On ? BluetoothState.Ready : BluetoothState.RadioOff;
-            return result;
+            if (bluetooth is null)
+                return BluetoothState.NoAdapter;
+            if (bluetooth.State != RadioState.On)
+                return BluetoothState.RadioOff;
         }
-
-        var current = await adapter.GetRadioAsync().AsTask(deadline.Token);
-        if (current is { State: RadioState.Off or RadioState.Disabled })
-            return BluetoothState.RadioOff;
-        if (enumerationFailed && watchers.All(HasStopped))
+        else
+        {
+            var current = await adapter.GetRadioAsync().AsTask(deadline.Token);
+            if (current is { State: RadioState.Off or RadioState.Disabled })
+                return BluetoothState.RadioOff;
+        }
+        if (watchers.Keys.All(CanStart))
             return BluetoothState.Unavailable;
-        return enumerated < activeWatchers && !enumerationFailed ? BluetoothState.Checking : BluetoothState.Ready;
+        return watchers.Any(entry => entry.Value.Enumerated && !CanStart(entry.Key))
+            ? BluetoothState.Ready : BluetoothState.Checking;
     }
 
     private DeviceGroup[] GroupDevices(bool forceOffline = false) => endpoints.Values
@@ -435,7 +473,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     {
         disposed = true;
         lifetime.Cancel();
-        foreach (var watcher in watchers)
+        foreach (var watcher in watchers.Keys)
         {
             if (watcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
                 watcher.Stop();
