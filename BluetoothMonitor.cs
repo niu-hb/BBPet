@@ -15,6 +15,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
     private const int ReadConcurrency = 4;
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OfflineLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ReadingCheckpointInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan UnsupportedInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SystemIdleThreshold = TimeSpan.FromMinutes(5);
 
@@ -23,6 +24,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
     private sealed class Reading
     {
         public int? Value { get; set; }
+        public DateTimeOffset ReadAt { get; set; }
+        public BatterySource Source { get; set; }
         public int Failures { get; set; }
         public DateTimeOffset NextAttempt { get; set; }
         public Task<int?>? Pending { get; set; }
@@ -255,6 +258,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
             DateTimeOffset? disconnectedAt = group.Connected ? null : previous?.DisconnectedAt ?? now;
             var current = previous is null ? new DeviceCache(null, disconnectedAt)
                 : previous with { DisconnectedAt = disconnectedAt };
+            if (!group.Connected)
+                current = WithLatestReadTime(group.Id, current);
             if (current != previous)
             {
                 cache[group.Id] = current;
@@ -280,7 +285,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
         {
             if (cache[id].DisconnectedAt is null)
             {
-                cache[id] = cache[id] with { DisconnectedAt = now };
+                cache[id] = WithLatestReadTime(id, cache[id] with { DisconnectedAt = now });
                 dirty = true;
             }
             if (readings.TryGetValue(id, out var reading))
@@ -288,6 +293,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
             dirty |= alerts.Disconnect(id);
         }
     }
+
+    private DeviceCache WithLatestReadTime(string id, DeviceCache entry) =>
+        readings.GetValueOrDefault(id) is { } reading && reading.ReadAt != default
+            ? entry with { ReadAt = reading.ReadAt } : entry;
 
     private bool ShouldAttempt(string id, DateTimeOffset now, bool forced) =>
         !readings.TryGetValue(id, out var reading) ||
@@ -335,21 +344,26 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
 
     private void ApplyBattery(DeviceGroup group, Reading reading, int value, BatterySource source)
     {
+        var now = DateTimeOffset.UtcNow;
         reading.Value = value;
+        reading.ReadAt = now;
+        reading.Source = source;
         reading.Failures = 0;
         reading.NextAttempt = default;
-        var deviceCache = new DeviceCache(value, null, source);
-        if (!config.Devices.Cache.TryGetValue(group.Id, out var previous) || previous != deviceCache)
+        // Keep exact reading time in memory without rewriting the config on every fast poll.
+        if (!config.Devices.Cache.TryGetValue(group.Id, out var previous) || previous.LastBattery != value ||
+            previous.DisconnectedAt is not null || previous.Source != source ||
+            previous.ReadAt is not { } priorRead || now - priorRead >= ReadingCheckpointInterval)
         {
-            config.Devices.Cache[group.Id] = deviceCache;
+            config.Devices.Cache[group.Id] = new(value, null, source, now);
             dirty = true;
         }
-        var result = new BatteryAlerts(config).Observe(group.Id, value, DateTimeOffset.UtcNow);
+        var result = new BatteryAlerts(config).Observe(group.Id, value, now);
         dirty |= result.Changed;
         if (result.Threshold is int threshold)
         {
             Flush();
-            Alert?.Invoke(new(group.Id, group.Name, true, value), threshold);
+            Alert?.Invoke(new(group.Id, group.Name, true, value, now, source), threshold);
         }
     }
 
@@ -361,10 +375,13 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
         {
             var group = byId[id];
             var entry = config.Devices.Cache.GetValueOrDefault(group.Id);
-            int? value = group.Connected ? readings.GetValueOrDefault(id)?.Value
-                : entry?.DisconnectedAt is DateTimeOffset disconnected && now - disconnected < OfflineLifetime
-                    ? entry.LastBattery : null;
-            return new BatteryDevice(id, group.Name, group.Connected, value);
+            var reading = readings.GetValueOrDefault(id);
+            if (group.Connected && reading is { Value: int value })
+                return new BatteryDevice(id, group.Name, true, value, reading.ReadAt, reading.Source);
+            if (!group.Connected && entry?.DisconnectedAt is DateTimeOffset disconnected &&
+                now - disconnected < OfflineLifetime && entry.LastBattery is int cached)
+                return new BatteryDevice(id, group.Name, false, cached, entry.ReadAt, entry.Source, IsCached: true);
+            return new BatteryDevice(id, group.Name, group.Connected, null);
         }).ToArray();
         Changed?.Invoke(Devices, state);
     }

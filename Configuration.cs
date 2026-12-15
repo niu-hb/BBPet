@@ -8,6 +8,7 @@ internal enum ConnectionScope { AllPaired, ConnectedOnly }
 internal enum UnknownHandling { ShowAsUnknown, HideUnknown, HideUnknownIfDisconnected }
 internal enum FrameMode { Fixed, Adaptive }
 internal enum ScaleLevel { Small, Medium, Large }
+internal enum BatteryNotificationMode { WhenPetHidden, Always, Off }
 
 internal sealed record PetRegistration(string Id, string Name, string Path, bool Builtin);
 internal sealed record VisibilitySettings(ConnectionScope ConnectionScope = ConnectionScope.AllPaired,
@@ -27,13 +28,15 @@ internal sealed record FrameSettings(FrameMode Mode = FrameMode.Fixed, int Fixed
         AdaptiveFloor == Rates[0];
 }
 internal sealed record WindowSettings(double? X = null, double? Y = null,
-    ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false);
-internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30)
+    ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false, bool HideInFullscreen = true);
+internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30,
+    BatteryNotificationMode NotificationMode = BatteryNotificationMode.WhenPetHidden)
 {
     public static LowBatterySettings Default => new([15, 10, 5]);
 }
 internal enum BatterySource { WindowsProperty, Gatt }
-internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null);
+internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null,
+    DateTimeOffset? ReadAt = null);
 internal sealed record AlertState(int LastAlertedThreshold, DateTimeOffset LastAlertTime,
     Dictionary<int, DateTimeOffset> ThresholdTimes, bool Active = true);
 internal sealed class DeviceSettings
@@ -41,6 +44,7 @@ internal sealed class DeviceSettings
     public List<string> Order { get; init; } = [];
     public Dictionary<string, string> Aliases { get; init; } = [];
     public Dictionary<string, DeviceCache> Cache { get; init; } = [];
+    public HashSet<string> MutedAlerts { get; init; } = [];
 }
 internal sealed class Configuration
 {
@@ -48,7 +52,8 @@ internal sealed class Configuration
     public string CurrentPet { get; set; } = PetCatalog.DefaultPet;
     public VisibilitySettings Visibility { get; set; } = new();
     public PollingSettings Polling { get; set; } = new();
-    public LowBatterySettings LowBattery { get; init; } = LowBatterySettings.Default;
+    public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
+    public HotkeySettings Hotkeys { get; set; } = HotkeySettings.Default;
     public FrameSettings FrameRate { get; set; } = new();
     public WindowSettings Window { get; set; } = new();
     public DeviceSettings Devices { get; init; } = new();
@@ -59,7 +64,8 @@ internal sealed class Configuration
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
             Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
-            Window is null || Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null ||
+            Window is null || Hotkeys?.IsValid() != true ||
+            Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||
             LowBattery.ClearThreshold > 100 || LowBattery.CooldownMinutes <= 0 ||

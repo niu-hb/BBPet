@@ -8,28 +8,88 @@ namespace BBPet;
 internal sealed class PetHotkeys : IDisposable
 {
     private const int HotkeyMessage = 0x0312;
-    private const uint Alt = 0x0001;
-    private const uint Control = 0x0002;
     private const uint NoRepeat = 0x4000;
+    private const int MaxApplicationId = 0xBFFF;
+    private const int AlreadyRegistered = 1409;
     private static readonly IntPtr MessageOnlyWindow = new(-3);
     private readonly HwndSource source;
+    private readonly Action start;
+    private readonly Action stop;
+    private readonly Action home;
+    private readonly Dictionary<HotkeyBinding, int> registrations = [];
     private readonly Dictionary<int, Action> actions = [];
 
-    public PetHotkeys(Action start, Action stop, Action home)
+    public PetHotkeys(HotkeySettings settings, Action start, Action stop, Action home)
     {
+        this.start = start;
+        this.stop = stop;
+        this.home = home;
         source = new HwndSource(new HwndSourceParameters("BBPet shortcuts") { ParentWindow = MessageOnlyWindow });
         source.AddHook(HandleMessage);
-        Register(1, Key.W, start);
-        Register(2, Key.S, stop);
-        Register(3, Key.H, home);
+        RegisterPending(settings, registrations);
+        BindActions(settings);
     }
 
-    private void Register(int id, Key key, Action action)
+    public bool IsRegistered(HotkeyBinding binding) => registrations.ContainsKey(binding);
+
+    public bool TryApply(HotkeySettings settings, Func<bool> applyStartup, out string? error)
     {
-        if (RegisterHotKey(source.Handle, id, Alt | Control | NoRepeat, (uint)KeyInterop.VirtualKeyFromKey(key)))
-            actions.Add(id, action);
-        else
-            ConfigurationStore.Log($"无法注册快捷键 Ctrl+Alt+{key}", new Win32Exception(Marshal.GetLastWin32Error()));
+        var added = new Dictionary<HotkeyBinding, int>();
+        string[] failures = RegisterPending(settings, added);
+        if (failures.Length > 0 || !applyStartup())
+        {
+            foreach (int id in added.Values)
+                Unregister(id);
+            error = failures.Length > 0 ? string.Join(Environment.NewLine, failures) : null;
+            return false;
+        }
+
+        // Keep existing registrations while probing new ones, including when actions swap keys.
+        var requested = settings.Bindings().ToHashSet();
+        foreach (var (binding, id) in registrations.Where(x => !requested.Contains(x.Key)).ToArray())
+        {
+            Unregister(id);
+            registrations.Remove(binding);
+        }
+        foreach (var (binding, id) in added)
+            registrations.Add(binding, id);
+        BindActions(settings);
+        error = null;
+        return true;
+    }
+
+    private string[] RegisterPending(HotkeySettings settings, Dictionary<HotkeyBinding, int> added)
+    {
+        var errors = new List<string>();
+        foreach (var binding in settings.Bindings().Where(x => !registrations.ContainsKey(x)))
+        {
+            int id = Enumerable.Range(1, MaxApplicationId).First(x => !registrations.ContainsValue(x) && !added.ContainsValue(x));
+            if (RegisterHotKey(source.Handle, id, (uint)binding.Modifiers | NoRepeat, (uint)KeyInterop.VirtualKeyFromKey(binding.Key)))
+            {
+                added.Add(binding, id);
+                continue;
+            }
+            int code = Marshal.GetLastWin32Error();
+            var failure = new Win32Exception(code);
+            ConfigurationStore.Log($"无法注册快捷键 {binding.Display}", failure);
+            errors.Add(code == AlreadyRegistered ? $"{binding.Display} 已被占用，请改用其他组合。"
+                : $"无法注册 {binding.Display}（Windows 错误 {code}）。");
+        }
+        return errors.ToArray();
+    }
+
+    private void BindActions(HotkeySettings settings)
+    {
+        actions.Clear();
+        Bind(settings.Start, start);
+        Bind(settings.Stop, stop);
+        Bind(settings.Home, home);
+
+        void Bind(HotkeyBinding? binding, Action action)
+        {
+            if (binding is not null && registrations.TryGetValue(binding, out int id))
+                actions.Add(id, action);
+        }
     }
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -45,12 +105,15 @@ internal sealed class PetHotkeys : IDisposable
     public void Dispose()
     {
         source.RemoveHook(HandleMessage);
-        foreach (int id in actions.Keys)
-        {
-            if (!UnregisterHotKey(source.Handle, id))
-                ConfigurationStore.Log("无法注销宠物快捷键", new Win32Exception(Marshal.GetLastWin32Error()));
-        }
+        foreach (int id in registrations.Values)
+            Unregister(id);
         source.Dispose();
+    }
+
+    private void Unregister(int id)
+    {
+        if (!UnregisterHotKey(source.Handle, id))
+            ConfigurationStore.Log("无法注销宠物快捷键", new Win32Exception(Marshal.GetLastWin32Error()));
     }
 
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]

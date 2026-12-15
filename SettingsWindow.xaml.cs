@@ -19,6 +19,8 @@ public partial class SettingsWindow : Window
     private readonly Action apply;
     private readonly ObservableCollection<BatteryDevice> order;
     private readonly Dictionary<string, string> aliases;
+    private readonly HashSet<string> mutedDevices;
+    private IReadOnlyDictionary<string, BatteryDevice> currentReadings;
     private BatteryDevice? dragDevice;
     private Point dragStart;
     private bool selecting;
@@ -27,12 +29,16 @@ public partial class SettingsWindow : Window
     private bool closed;
     private sealed record Choice<T>(T Value, string Label);
 
-    internal SettingsWindow(Configuration config, PetCatalog catalog, IReadOnlyList<BatteryDevice> devices, Action apply)
+    internal SettingsWindow(Configuration config, PetCatalog catalog, IReadOnlyList<BatteryDevice> devices,
+        PetHotkeys hotkeys, Action apply)
     {
         this.config = config;
         this.catalog = catalog;
         this.apply = apply;
+        this.hotkeys = hotkeys;
         aliases = new(config.Devices.Aliases);
+        mutedDevices = new(config.Devices.MutedAlerts);
+        currentReadings = devices.ToDictionary(x => x.Id);
         order = new(devices);
         InitializeComponent();
         CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。";
@@ -55,6 +61,13 @@ public partial class SettingsWindow : Window
         UpdateAutoStartSelection();
         Order.ItemsSource = order;
         Alias.IsEnabled = false;
+        MuteDevice.IsEnabled = false;
+        Fill(NotificationMode, config.LowBattery.NotificationMode,
+            (BatteryNotificationMode.WhenPetHidden, "仅在宠物隐藏时发送"),
+            (BatteryNotificationMode.Always, "始终发送"), (BatteryNotificationMode.Off, "关闭 Windows 通知"));
+        LowBatteryHelp.Text = $"电量降至 {string.Join("、", config.LowBattery.Thresholds.OrderDescending().Select(x => $"{x}%"))} 时分级提醒。";
+        HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
+        InitializeShortcuts();
         StartWatchingPets();
         Closed += (_, _) =>
         {
@@ -161,9 +174,42 @@ public partial class SettingsWindow : Window
     private void SelectDevice(object sender, SelectionChangedEventArgs e)
     {
         selecting = true;
-        Alias.IsEnabled = Order.SelectedItem is BatteryDevice;
-        Alias.Text = Order.SelectedItem is BatteryDevice device ? aliases.GetValueOrDefault(device.Id) ?? "" : "";
+        var device = Order.SelectedItem as BatteryDevice;
+        Alias.IsEnabled = MuteDevice.IsEnabled = device is not null;
+        Alias.Text = device is null ? "" : aliases.GetValueOrDefault(device.Id) ?? "";
+        MuteDevice.IsChecked = device is not null && mutedDevices.Contains(device.Id);
         selecting = false;
+        ShowDeviceReading();
+    }
+
+    internal void UpdateDeviceDetails(IReadOnlyList<BatteryDevice> devices)
+    {
+        currentReadings = devices.ToDictionary(x => x.Id);
+        var orderedIds = order.Select(x => x.Id).ToHashSet();
+        foreach (var device in devices.Where(x => orderedIds.Add(x.Id)))
+            order.Add(device);
+        ShowDeviceReading();
+    }
+
+    private void ShowDeviceReading()
+    {
+        DeviceDetails.Text = Order.SelectedItem is not BatteryDevice selected ? "" :
+            currentReadings.GetValueOrDefault(selected.Id) is { } reading
+                ? FormatDeviceReading(reading) : "暂未读到电量";
+    }
+
+    private static string FormatDeviceReading(BatteryDevice reading) =>
+        reading.Battery is null ? $"{(reading.Connected ? "已连接" : "未连接")} · 暂未读到电量" :
+        $"{reading.Status} · {reading.ReadingDetails(DateTimeOffset.Now)}\n来源：{reading.SourceLabel}";
+
+    private void EditDeviceMute(object sender, RoutedEventArgs e)
+    {
+        if (selecting || Order.SelectedItem is not BatteryDevice device)
+            return;
+        if (MuteDevice.IsChecked == true)
+            mutedDevices.Add(device.Id);
+        else
+            mutedDevices.Remove(device.Id);
     }
 
     private void EditAlias(object sender, TextChangedEventArgs e)
@@ -234,13 +280,10 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var shortcuts = ReadShortcuts();
         bool autoStart = AutoStart.IsChecked == true;
-        if (!App.IsDebugBuild && autoStart != config.AutoStart && !TrySetAutoStart(autoStart))
-        {
-            StartupTab.IsSelected = true;
-            ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
+        if (!ApplyShortcutsAndStartup(shortcuts, autoStart))
             return;
-        }
 
         config.CurrentPet = (string)Pet.SelectedValue;
         config.Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue);
@@ -249,21 +292,33 @@ public partial class SettingsWindow : Window
         config.FrameRate = selectedRate == Adaptive
             ? config.FrameRate with { Mode = FrameMode.Adaptive, AdaptiveCeiling = (int)Ceiling.SelectedValue }
             : new(FrameMode.Fixed, selectedRate, (int)Ceiling.SelectedValue);
-        config.Window = config.Window with { ScaleLevel = (ScaleLevel)Scale.SelectedValue };
+        config.Window = config.Window with
+        {
+            ScaleLevel = (ScaleLevel)Scale.SelectedValue,
+            HideInFullscreen = HideInFullscreen.IsChecked == true
+        };
         config.AutoStart = autoStart;
+        config.Hotkeys = shortcuts;
+        config.LowBattery = config.LowBattery with { NotificationMode = (BatteryNotificationMode)NotificationMode.SelectedValue };
         var ordered = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToArray();
         config.Devices.Order.Clear();
         config.Devices.Order.AddRange(ordered);
         config.Devices.Aliases.Clear();
         foreach (var entry in aliases)
             config.Devices.Aliases.Add(entry.Key, entry.Value);
+        config.Devices.MutedAlerts.Clear();
+        config.Devices.MutedAlerts.UnionWith(mutedDevices);
         apply();
         Close();
     }
 
     internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;
 
-    internal void OpenHelp() => HelpTab.IsSelected = true;
+    internal void OpenHelp()
+    {
+        UpdateShortcutHelp();
+        HelpTab.IsSelected = true;
+    }
 
     internal static bool TrySetAutoStart(bool enabled)
     {

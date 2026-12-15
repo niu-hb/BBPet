@@ -11,6 +11,7 @@ namespace BBPet;
 internal sealed class App : Application
 {
     private const string RestartArgument = "--recovered";
+    private static readonly TimeSpan FullscreenPollInterval = TimeSpan.FromMilliseconds(500);
 #if DEBUG
     internal static bool IsDebugBuild => true;
 #else
@@ -31,6 +32,8 @@ internal sealed class App : Application
     private string executablePath = "";
     private string instancePipe = "";
     private bool exiting;
+    private bool fullscreenSuppressed;
+    private DispatcherTimer? fullscreenTimer;
     private static int recovering;
     private ResourceDictionary? menuStyles;
 
@@ -112,16 +115,21 @@ internal sealed class App : Application
             e.Cancel = true;
             if (tray?.IsRegistered != true)
                 Dispatcher.BeginInvoke(() => Quit());
-            else if (pet.IsVisible)
+            else if (!config.Window.Hidden)
                 TogglePet();
         };
         pet.ContextMenu = BuildPetMenu();
         MainWindow = pet;
-        monitor.Changed += pet.UpdateDevices;
+        monitor.Changed += (devices, state) =>
+        {
+            pet.UpdateDevices(devices, state);
+            settings?.UpdateDeviceDetails(devices);
+        };
         monitor.Alert += (device, threshold) =>
         {
             pet.Notify(device, threshold);
-            if (!pet.IsVisible)
+            if (config.LowBattery.NotificationMode == BatteryNotificationMode.Always ||
+                (config.LowBattery.NotificationMode == BatteryNotificationMode.WhenPetHidden && !pet.IsVisible))
                 tray?.ShowWarning("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）");
         };
 
@@ -133,9 +141,15 @@ internal sealed class App : Application
         activationWait = ThreadPool.RegisterWaitForSingleObject(activate!, (_, _) =>
             Dispatcher.BeginInvoke(ShowPet), null, Timeout.Infinite, executeOnlyOnce: false);
 
-        if (!config.Window.Hidden || tray?.IsRegistered != true)
+        fullscreenTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = FullscreenPollInterval
+        };
+        fullscreenTimer.Tick += (_, _) => RefreshFullscreen();
+        ConfigureFullscreen();
+        if (!fullscreenSuppressed && (!config.Window.Hidden || tray?.IsRegistered != true) && !pet.IsVisible)
             pet.Show();
-        hotkeys = new(StartWalk, pet.StopWalk, ReturnHome);
+        hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome);
         monitor.Start(() => pet.IsVisible && pet.IsExpanded);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         if (!IsDebugBuild)
@@ -153,6 +167,7 @@ internal sealed class App : Application
         instancePathServer?.Dispose();
         activationWait?.Unregister(null);
         monitor?.Dispose();
+        fullscreenTimer?.Stop();
         hotkeys?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
@@ -199,7 +214,7 @@ internal sealed class App : Application
         {
             if (visibility is not null)
             {
-                visibility.Header = pet.IsVisible ? "隐藏" : "显示";
+                visibility.Header = config.Window.Hidden ? "显示" : "隐藏";
                 visibility.IsEnabled = tray?.IsRegistered == true;
             }
             if (autoStart is not null)
@@ -239,14 +254,14 @@ internal sealed class App : Application
 
     private void TogglePet()
     {
-        if (!pet.IsVisible)
+        if (config.Window.Hidden)
         {
             ShowPet();
             return;
         }
+        config.Window = config.Window with { Hidden = true };
         pet.Collapse();
         pet.Hide();
-        config.Window = config.Window with { Hidden = true };
         Save();
     }
 
@@ -254,11 +269,43 @@ internal sealed class App : Application
     {
         if (Dispatcher.HasShutdownStarted)
             return;
-        if (!pet.IsVisible)
-            pet.Show();
-        pet.Activate();
         config.Window = config.Window with { Hidden = false };
+        RefreshFullscreen();
+        if (!fullscreenSuppressed)
+        {
+            if (!pet.IsVisible)
+                pet.Show();
+            pet.Activate();
+        }
         Save();
+    }
+
+    private void ConfigureFullscreen()
+    {
+        if (config.Window.HideInFullscreen)
+            fullscreenTimer!.Start();
+        else
+            fullscreenTimer!.Stop();
+        RefreshFullscreen();
+    }
+
+    private void RefreshFullscreen()
+    {
+        bool suppressed = config.Window.HideInFullscreen &&
+            (FullscreenWindow.IsActive() ?? fullscreenSuppressed);
+        if (suppressed == fullscreenSuppressed)
+            return;
+        fullscreenSuppressed = suppressed;
+        pet.SetFullscreenSuppressed(suppressed);
+        if (suppressed)
+            pet.Hide();
+        else if (!config.Window.Hidden || tray?.IsRegistered != true)
+        {
+            // A restored pet must not take focus from the application the user returned to.
+            pet.ShowActivated = false;
+            pet.Show();
+            pet.ShowActivated = true;
+        }
     }
 
     private void ShowSettings() => OpenSettings(showHelp: false);
@@ -282,11 +329,13 @@ internal sealed class App : Application
         if (settings is null)
         {
             catalog.Refresh(config);
-            settings = new(config, catalog, monitor.Devices, () =>
+            settings = new(config, catalog, monitor.Devices, hotkeys!, () =>
             {
                 PetDefinition definition = catalog.GetCurrent(config);
                 Save();
                 pet.ApplySettings(definition);
+                pet.RefreshAlertPreferences();
+                ConfigureFullscreen();
                 if (tray is not null)
                 {
                     using var icon = PetTrayIcon.Create(definition.TrayImage);

@@ -17,6 +17,16 @@ internal static class MonitorWorkArea
         return new Rect(new Point(info.Work.Left, info.Work.Top), new Point(info.Work.Right, info.Work.Bottom));
     }
 
+    public static Rect? BoundsForWindow(IntPtr window)
+    {
+        IntPtr monitor = MonitorFromWindow(window, 0);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            return null;
+        return new Rect(new Point(info.Monitor.Left, info.Monitor.Top),
+            new Point(info.Monitor.Right, info.Monitor.Bottom));
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct NativePoint(int X, int Y);
 
@@ -28,6 +38,9 @@ internal static class MonitorWorkArea
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

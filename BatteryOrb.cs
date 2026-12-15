@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace BBPet;
@@ -26,10 +27,12 @@ internal sealed class BatteryOrb : FrameworkElement
     private readonly bool animated;
     private readonly bool critical;
     private readonly bool offline;
+    private BatteryDevice? device;
     private double seconds;
 
     public BatteryOrb(BatteryDevice device)
     {
+        this.device = device;
         level = device.Battery;
         color = level is null ? Unknown : !device.Connected ? Dim :
             level > 60 ? High : level >= 20 ? Medium : Low;
@@ -37,19 +40,28 @@ internal sealed class BatteryOrb : FrameworkElement
         animated = device.Connected && level is > 60 or < 20;
         critical = level is < 20;
         offline = !device.Connected;
-        ToolTip = $"{device.Name} · {device.Status}";
+        var details = new ToolTip { Content = DetailText(device) };
+        ToolTip = details;
+        ToolTipOpening += (_, _) => details.Content = DetailText(this.device!);
         Width = Height = Diameter;
-        AutomationProperties();
+        SetAutomationName($"{device.Name} · {device.Status}");
     }
+
+    internal void UpdateReading(BatteryDevice reading) => device = reading;
+
+    internal static string DetailText(BatteryDevice device) =>
+        $"{device.Name} · {(device.Battery is null ? (device.Connected ? "已连接" : "未连接") : device.Status)}\n" +
+        device.ReadingDetails(DateTimeOffset.Now);
 
     public BatteryOrb(int overflow)
     {
         color = Aggregate;
         label = $"+{overflow}";
-        ToolTip = $"另有 {overflow} 台设备，点击查看";
+        string caption = $"另有 {overflow} 台设备，点击查看";
+        ToolTip = caption;
         Width = Height = Diameter;
         Cursor = System.Windows.Input.Cursors.Hand;
-        AutomationProperties();
+        SetAutomationName(caption);
     }
 
     public void Tick(double time)
@@ -128,8 +140,8 @@ internal sealed class BatteryOrb : FrameworkElement
         dc.Pop();
     }
 
-    private void AutomationProperties() =>
-        System.Windows.Automation.AutomationProperties.SetName(this, (string)ToolTip);
+    private void SetAutomationName(string name) =>
+        System.Windows.Automation.AutomationProperties.SetName(this, name);
 
     private static Brush Brush(string color)
     {

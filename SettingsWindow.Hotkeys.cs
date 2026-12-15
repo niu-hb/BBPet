@@ -1,0 +1,94 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace BBPet;
+
+public partial class SettingsWindow
+{
+    private readonly PetHotkeys hotkeys;
+
+    private void InitializeShortcuts()
+    {
+        ShowShortcutChoices(config.Hotkeys);
+        foreach (var combo in new[] { StartModifiers, StartKey, StopModifiers, StopKey, HomeModifiers, HomeKey })
+            combo.SelectionChanged += (_, _) => UpdateShortcutStatus();
+        UpdateShortcutHelp();
+    }
+
+    private void ResetShortcuts(object sender, RoutedEventArgs e)
+    {
+        ShowShortcutChoices(HotkeySettings.Default);
+        ErrorMessage.Text = "";
+    }
+
+    private void ShowShortcutChoices(HotkeySettings shortcuts)
+    {
+        BindChoices(StartModifiers, StartKey, shortcuts.Start);
+        BindChoices(StopModifiers, StopKey, shortcuts.Stop);
+        BindChoices(HomeModifiers, HomeKey, shortcuts.Home);
+        UpdateShortcutStatus();
+    }
+
+    private static void BindChoices(ComboBox modifiers, ComboBox key, HotkeyBinding? binding)
+    {
+        Fill(modifiers, binding?.Modifiers ?? HotkeyBinding.ModifierChoices[0],
+            HotkeyBinding.ModifierChoices.Select(value => (value, HotkeyBinding.ModifierLabel(value))).ToArray());
+        Fill(key, binding?.Key ?? Key.None, new[] { (Key.None, "禁用") }.Concat(HotkeyBinding.KeyChoices
+            .Select(value => (value, HotkeyBinding.KeyLabel(value)))).ToArray());
+    }
+
+    private HotkeySettings ReadShortcuts() =>
+        new(Read(StartModifiers, StartKey), Read(StopModifiers, StopKey), Read(HomeModifiers, HomeKey));
+
+    private static HotkeyBinding? Read(ComboBox modifiers, ComboBox key) =>
+        key.SelectedValue is Key value && value != Key.None && modifiers.SelectedValue is ShortcutModifiers flags
+            ? new(flags, value) : null;
+
+    private void UpdateShortcutStatus()
+    {
+        var draft = ReadShortcuts();
+        Update(StartModifiers, StartKeyStatus, draft.Start, config.Hotkeys.Start);
+        Update(StopModifiers, StopKeyStatus, draft.Stop, config.Hotkeys.Stop);
+        Update(HomeModifiers, HomeKeyStatus, draft.Home, config.Hotkeys.Home);
+
+        void Update(ComboBox modifiers, TextBlock status, HotkeyBinding? binding, HotkeyBinding? saved)
+        {
+            modifiers.IsEnabled = binding is not null;
+            status.Text = binding is null ? "已禁用" :
+                binding != saved ? "保存时检测占用" : hotkeys.IsRegistered(binding) ? "已注册" : "未注册，可能被其他应用占用";
+        }
+    }
+
+    private void UpdateShortcutHelp()
+    {
+        var saved = config.Hotkeys;
+        ShortcutHelp.Text = $"{HelpLabel(saved.Start)}　开始散步\n{HelpLabel(saved.Stop)}　原地卧趴\n" +
+            $"{HelpLabel(saved.Home)}　回到主屏幕右下角";
+    }
+
+    private string HelpLabel(HotkeyBinding? saved) => saved is null ? "已禁用" :
+        hotkeys.IsRegistered(saved) ? saved.Display : $"{saved.Display}（未注册）";
+
+    private bool ApplyShortcutsAndStartup(HotkeySettings shortcuts, bool autoStart)
+    {
+        if (!shortcuts.IsValid())
+        {
+            ShortcutsTab.IsSelected = true;
+            ErrorMessage.Text = "三个动作不能使用重复的快捷键。";
+            return false;
+        }
+
+        bool ApplyStartup() => App.IsDebugBuild || autoStart == config.AutoStart || TrySetAutoStart(autoStart);
+        string? error = null;
+        bool applied = shortcuts == config.Hotkeys ? ApplyStartup() : hotkeys.TryApply(shortcuts, ApplyStartup, out error);
+        if (applied)
+            return true;
+        if (error is not null)
+            ShortcutsTab.IsSelected = true;
+        else
+            StartupTab.IsSelected = true;
+        ErrorMessage.Text = error ?? "无法写入 Windows 开机启动设置。";
+        return false;
+    }
+}

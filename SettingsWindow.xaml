@@ -309,7 +309,50 @@
                                         <Button Content="下移" Click="MoveDeviceDown" Margin="4,0,0,0" />
                                     </StackPanel>
                                 </Grid>
+                                <TextBlock x:Name="DeviceDetails" Style="{StaticResource HelpBody}" Margin="0,7,0,6" />
+                                <CheckBox x:Name="MuteDevice" Content="静音此设备的低电量提醒"
+                                          Checked="EditDeviceMute" Unchecked="EditDeviceMute" />
                             </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Label Target="{Binding ElementName=NotificationMode}" Content="低电量 Windows 通知" Padding="0" />
+                                <ComboBox x:Name="NotificationMode" />
+                                <TextBlock x:Name="LowBatteryHelp" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="ShortcutsTab" Header="快捷键与全屏">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
+                                <Label Content="开始散步" Target="{Binding ElementName=StartKey}" Padding="0" />
+                                <UniformGrid Columns="2">
+                                    <ComboBox x:Name="StartModifiers" Margin="0,4,8,0" AutomationProperties.Name="开始散步修饰键" />
+                                    <ComboBox x:Name="StartKey" Margin="0,4,0,0" AutomationProperties.Name="开始散步按键" />
+                                </UniformGrid>
+                                <TextBlock x:Name="StartKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                <Label Content="原地卧趴" Target="{Binding ElementName=StopKey}" Padding="0" />
+                                <UniformGrid Columns="2">
+                                    <ComboBox x:Name="StopModifiers" Margin="0,4,8,0" AutomationProperties.Name="原地卧趴修饰键" />
+                                    <ComboBox x:Name="StopKey" Margin="0,4,0,0" AutomationProperties.Name="原地卧趴按键" />
+                                </UniformGrid>
+                                <TextBlock x:Name="StopKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                <Label Content="回到右下角" Target="{Binding ElementName=HomeKey}" Padding="0" />
+                                <UniformGrid Columns="2">
+                                    <ComboBox x:Name="HomeModifiers" Margin="0,4,8,0" AutomationProperties.Name="回到右下角修饰键" />
+                                    <ComboBox x:Name="HomeKey" Margin="0,4,0,0" AutomationProperties.Name="回到右下角按键" />
+                                </UniformGrid>
+                                <TextBlock x:Name="HomeKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                <Button Content="恢复默认快捷键" HorizontalAlignment="Left" Click="ResetShortcuts" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <CheckBox x:Name="HideInFullscreen" Content="其他应用全屏时暂时隐藏宠物" />
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -359,20 +402,15 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="散步快捷键" Style="{StaticResource Heading}" />
-                                <TextBlock Text="Ctrl + Alt + W　开始散步，在宠物所在屏幕随机走动。"
-                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="Ctrl + Alt + S　停在原地，切换到卧趴姿态。"
-                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="Ctrl + Alt + H　停止散步，回到主屏幕右下角。"
-                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="切到其他应用时也可使用。若快捷键被占用，可通过宠物或托盘右键菜单操作。"
+                                <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="在「快捷键与全屏」中可以修改、禁用或恢复默认。也可通过宠物或托盘右键菜单操作。"
                                            Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
-                                <TextBlock Text="优先读取 Windows 设备电量属性。读不到时，尝试读取已连接 BLE 设备的标准电池服务。问号表示当前没有可用的电量读数。"
+                                <TextBlock Text="将鼠标悬停在电量球上查看读数时间。在「蓝牙设备」中可查看电量来源、静音单个设备或调整 Windows 通知。"
                                            Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>

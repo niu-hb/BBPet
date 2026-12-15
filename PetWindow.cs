@@ -37,7 +37,7 @@ internal sealed partial class PetWindow : Window
     private readonly FrameClock clock = new();
     private readonly Stopwatch time = Stopwatch.StartNew();
     private readonly Dictionary<string, (BatteryOrb Orb, Point Position)> orbs = [];
-    private readonly Queue<(string Text, int Threshold)> alerts = new();
+    private readonly Queue<(string Id, string Text, int Threshold)> alerts = new();
     private readonly Popup overflow = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Right };
     private BatteryOrb? aggregate;
     private BatteryOrb? moving;
@@ -49,6 +49,7 @@ internal sealed partial class PetWindow : Window
     private double stageStart;
     private double alertUntil;
     private string? alertText;
+    private string? alertDeviceId;
     private int alertThreshold;
     private int eatingIndex;
     private Point movingOrigin;
@@ -70,6 +71,7 @@ internal sealed partial class PetWindow : Window
     private bool dragging;
     private bool subscribed;
     private bool placed;
+    private bool fullscreenSuppressed;
     private TimeSpan? lastRendering;
 
     public PetWindow(Configuration config, PetDefinition pet, Action save, Action refresh)
@@ -122,6 +124,19 @@ internal sealed partial class PetWindow : Window
 
     public bool IsExpanded => stage == Stage.Expanded;
 
+    public void SetFullscreenSuppressed(bool suppressed)
+    {
+        fullscreenSuppressed = suppressed;
+        if (suppressed)
+        {
+            overflow.IsOpen = false;
+            if (ContextMenu is { } menu)
+                menu.IsOpen = false;
+        }
+        else if (config.Window.Hidden && pose == Pose.Walking)
+            SetPose(Pose.Sitting);
+    }
+
     public void ApplySettings(PetDefinition definition)
     {
         bool petChanged = !ReferenceEquals(pet, definition);
@@ -169,21 +184,39 @@ internal sealed partial class PetWindow : Window
 
         var next = devices.Where(x => BatteryDevice.ShouldShow(x, config.Visibility.ConnectionScope,
             config.Visibility.UnknownHandling)).ToArray();
-        if (IsExpanded && !next.SequenceEqual(visible))
-        {
-            visible = next;
+        bool rebuild = IsExpanded && (next.Length != visible.Length ||
+            next.Zip(visible).Any(pair => !SameOrb(pair.First, pair.Second)));
+        visible = next;
+        if (rebuild)
             BuildOrbits();
+        else if (IsExpanded)
+        {
+            foreach (var device in visible.Take(VisibleLimit))
+                orbs[device.Id].Orb.UpdateReading(device);
         }
-        else
-            visible = next;
         UpdateLabels(Now);
     }
+
+    private static bool SameOrb(BatteryDevice first, BatteryDevice second) =>
+        first.Id == second.Id && first.Name == second.Name &&
+        first.Connected == second.Connected && first.Battery == second.Battery;
 
     public void Notify(BatteryDevice device, int threshold)
     {
         if (!IsVisible)
             return;
-        alerts.Enqueue(($"{device.Name} 快没电啦", threshold));
+        alerts.Enqueue((device.Id, $"{device.Name} 快没电啦", threshold));
+        UpdateLabels(Now);
+    }
+
+    public void RefreshAlertPreferences()
+    {
+        if (alertDeviceId is not null && config.Devices.MutedAlerts.Contains(alertDeviceId))
+            alertText = alertDeviceId = null;
+        var pending = alerts.Where(x => !config.Devices.MutedAlerts.Contains(x.Id)).ToArray();
+        alerts.Clear();
+        foreach (var alert in pending)
+            alerts.Enqueue(alert);
         UpdateLabels(Now);
     }
 
@@ -191,7 +224,7 @@ internal sealed partial class PetWindow : Window
     {
         stage = Stage.Idle;
         stageStart = Now;
-        alertText = null;
+        alertText = alertDeviceId = null;
         alerts.Clear();
         ClearOrbits();
         UpdateDevices(allDevices, bluetooth);
@@ -296,11 +329,18 @@ internal sealed partial class PetWindow : Window
             return;
         var list = new StackPanel();
         foreach (var device in visible.Skip(VisibleLimit))
-            list.Children.Add(new TextBlock
+        {
+            var details = new ToolTip { Content = BatteryOrb.DetailText(device) };
+            var item = new TextBlock
             {
                 Text = $"{device.Name}   {device.Status}", Foreground = HudText,
-                Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap
-            });
+                Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap,
+                ToolTip = details
+            };
+            item.ToolTipOpening += (_, _) => details.Content =
+                BatteryOrb.DetailText(visible.FirstOrDefault(x => x.Id == device.Id) ?? device);
+            list.Children.Add(item);
+        }
         overflow.PlacementTarget = aggregate;
         overflow.Child = new Border
         {
@@ -427,10 +467,12 @@ internal sealed partial class PetWindow : Window
         if (stage is Stage.Idle or Stage.Expanded)
         {
             if (alertText is not null && now >= alertUntil)
-                alertText = null;
-            if (alertText is null && alerts.TryDequeue(out var next))
+                alertText = alertDeviceId = null;
+            while (alertText is null && alerts.TryDequeue(out var next))
             {
-                (alertText, alertThreshold) = next;
+                if (config.Devices.MutedAlerts.Contains(next.Id))
+                    continue;
+                (alertDeviceId, alertText, alertThreshold) = next;
                 alertUntil = now + AlertSeconds;
             }
         }
@@ -475,13 +517,14 @@ internal sealed partial class PetWindow : Window
         if (!IsVisible)
         {
             UnsubscribeRendering();
-            if (pose == Pose.Walking)
+            if (pose == Pose.Walking && !fullscreenSuppressed)
                 SetPose(Pose.Sitting);
             return;
         }
         if (subscribed)
             return;
-        clock.Reset(config.FrameRate, Now);
+        lastWalkFrame = Now;
+        clock.Reset(config.FrameRate, lastWalkFrame);
         lastRendering = null;
         CompositionTarget.Rendering += Render;
         subscribed = true;

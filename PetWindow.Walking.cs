@@ -38,7 +38,7 @@ internal sealed partial class PetWindow
 
     public void StopWalk()
     {
-        if (!IsVisible || press is not null)
+        if ((!IsVisible && !fullscreenSuppressed) || press is not null)
             return;
         if (stage != Stage.Idle)
             Collapse();
