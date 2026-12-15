@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -22,7 +23,7 @@ internal sealed class PetCatalog
     public static readonly string CustomRoot = Path.Combine(ConfigurationStore.Root, "pets");
     public IReadOnlyList<PetRegistration> Available { get; private set; } = [];
 
-    public void Refresh(Configuration config)
+    public void Refresh()
     {
         if (!Builtins.Any(x => x.Id == loaded?.Config.Id))
             loaded = null;
@@ -39,17 +40,17 @@ internal sealed class PetCatalog
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ConfigurationStore.Log("扫描自定义形象失败", error); }
         Available = available;
-        if (!definitions.ContainsKey(config.CurrentPet))
-        {
-            ConfigurationStore.Log("当前形象无法加载，使用机甲猫");
-            config.CurrentPet = DefaultPet;
-        }
     }
 
     public PetDefinition GetCurrent(Configuration config)
     {
         if (string.Equals(loaded?.Config.Id, config.CurrentPet, StringComparison.OrdinalIgnoreCase))
             return loaded!;
+        if (!definitions.ContainsKey(config.CurrentPet))
+        {
+            ConfigurationStore.Log($"形象 {config.CurrentPet} 无法加载，使用机甲猫");
+            config.CurrentPet = DefaultPet;
+        }
         try { return loaded = LoadDefinition(definitions[config.CurrentPet]); }
         catch (Exception error) when (config.CurrentPet != DefaultPet && IsAssetError(error))
         {
@@ -86,7 +87,8 @@ internal sealed class PetCatalog
     }
 
     private static bool IsAssetError(Exception error) => error is IOException or JsonException or FormatException or
-        NotSupportedException or ArgumentException or UnauthorizedAccessException;
+        NotSupportedException or ArgumentException or UnauthorizedAccessException or
+        OverflowException or COMException; // WIC reports some damaged images with these types.
 
     private static IEnumerable<string> FrameFiles(PetFile config) => config.Animations.Values
         .SelectMany(animation => animation?.Frames is { Length: > 0 } frames &&

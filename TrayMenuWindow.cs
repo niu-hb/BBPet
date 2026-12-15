@@ -28,11 +28,17 @@ internal sealed class TrayMenuWindow : Window
         ShowActivated = false;
         Topmost = true;
         Deactivated += (_, _) => Hide();
-        SizeChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+        Closing += (_, e) =>
+        {
+            // A closed WPF window cannot be shown again. Application shutdown ignores this cancellation.
+            e.Cancel = true;
+            Dispatcher.BeginInvoke(Hide);
+        };
+        SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (IsVisible)
                 PositionAt(anchor.X, anchor.Y);
-        }, DispatcherPriority.Loaded);
+        });
         AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) =>
         {
             if (IsVisible)

@@ -67,7 +67,8 @@ internal sealed class TrayIcon : IDisposable
 
     private void Register()
     {
-        IsRegistered = ShellNotifyIcon(NotifyCommand.Add, ref data);
+        // Windows also broadcasts TaskbarCreated when the display DPI changes. The icon still exists then, so Add fails.
+        IsRegistered = ShellNotifyIcon(NotifyCommand.Add, ref data) || ShellNotifyIcon(NotifyCommand.Modify, ref data);
         if (!IsRegistered)
         {
             ConfigurationStore.Log("注册 Windows 托盘图标失败");
@@ -120,7 +121,7 @@ internal sealed class TrayIcon : IDisposable
         else if (notification == (modernCallbacks ? ContextMenuMessage : RightButtonUp))
         {
             // Let Explorer finish the triggering mouse message before activating the tray menu.
-            source.Dispatcher.InvokeAsync(() => OpenMenu(wParam), DispatcherPriority.Background);
+            source.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => OpenMenu(wParam));
         }
         handled = true;
         return IntPtr.Zero;
