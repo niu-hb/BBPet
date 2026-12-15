@@ -17,6 +17,9 @@ internal sealed partial class PetWindow : Window
     private const double BurpFadeSeconds = 0.35;
     private const double AlertSeconds = 3;
     private const double MinimumEatSeconds = 0.55;
+    private const double SmallScale = 0.8;
+    private const double LargeScale = 1.2;
+    private const int CriticalAlertThreshold = 5;
     private const int VisibleLimit = PetLayout.VisibleDeviceLimit;
     private static readonly Point Feet = new(212, 315);
     private static readonly Point Mouth = new(212, 260);
@@ -60,7 +63,7 @@ internal sealed partial class PetWindow : Window
     private Rect normalSprite;
     private Rect rightFacingSprite;
     private Rect walkSprite;
-    private Rect sprite => pose switch
+    private Rect Sprite => pose switch
     {
         Pose.Walking => walkSprite,
         Pose.Lying when ReferenceEquals(image.RenderTransform, FaceRight) => rightFacingSprite,
@@ -142,7 +145,7 @@ internal sealed partial class PetWindow : Window
         bool petChanged = !ReferenceEquals(pet, definition);
         double previousScale = scale;
         pet = definition;
-        scale = config.Window.ScaleLevel switch { ScaleLevel.Small => 0.8, ScaleLevel.Large => 1.2, _ => 1 };
+        scale = config.Window.ScaleLevel switch { ScaleLevel.Small => SmallScale, ScaleLevel.Large => LargeScale, _ => 1 };
         var work = SystemParameters.WorkArea;
         scale = Math.Min(scale, Math.Min(work.Width / SceneWidth, work.Height / SceneHeight));
         scene.RenderTransform = new ScaleTransform(scale, scale);
@@ -159,7 +162,7 @@ internal sealed partial class PetWindow : Window
         walkSprite.Union(normalSprite);
         walkSprite.Union(rightFacingSprite);
         if (placed)
-            origin = PetLayout.ClampPet(origin, sprite, scale, Desktop);
+            origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
         if (pose == Pose.Walking && (petChanged || scale != previousScale))
         {
             walkSpeed = 0;
@@ -263,7 +266,7 @@ internal sealed partial class PetWindow : Window
         bool reopen = overflow.IsOpen;
         ClearOrbits();
         int total = Math.Min(visible.Length, VisibleLimit + 1);
-        var positions = PetLayout.DevicePositions(sprite, ScreenInScene, total);
+        var positions = PetLayout.DevicePositions(Sprite, ScreenInScene, total);
         for (int i = 0; i < Math.Min(visible.Length, VisibleLimit); i++)
         {
             var position = positions[i];
@@ -477,7 +480,7 @@ internal sealed partial class PetWindow : Window
             }
         }
 
-        bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery is < 20);
+        bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery is < BatteryDevice.LowLevel);
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
         bool markerChanged = badge.Text != marker;
         badge.Text = marker;
@@ -489,7 +492,7 @@ internal sealed partial class PetWindow : Window
             _ => alertText ?? StatusMessage()
         };
         bubble.BorderBrush = alertText is not null && stage is Stage.Idle or Stage.Expanded
-            ? alertThreshold <= 5 ? HudAlert : Brushes.Gold : HudBorder;
+            ? alertThreshold <= CriticalAlertThreshold ? HudAlert : Brushes.Gold : HudBorder;
 
         double opacity = stage == Stage.Burping ? Math.Clamp((BurpSeconds - now + stageStart) / BurpFadeSeconds, 0, 1) : 1;
         bubble.Opacity = opacity;

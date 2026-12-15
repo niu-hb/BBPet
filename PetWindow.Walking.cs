@@ -81,10 +81,10 @@ internal sealed partial class PetWindow
         Rect work = MonitorWorkArea.At(scene.PointToScreen(Feet)) is { } pixels
             ? Rect.Transform(pixels, fromDevice)
             : SystemParameters.WorkArea;
-        double minX = work.Left - sprite.Left * scale;
-        double minY = work.Top - sprite.Top * scale;
-        double maxX = Math.Max(minX, work.Right - sprite.Right * scale);
-        double maxY = Math.Max(minY, work.Bottom - sprite.Bottom * scale);
+        double minX = work.Left - Sprite.Left * scale;
+        double minY = work.Top - Sprite.Top * scale;
+        double maxX = Math.Max(minX, work.Right - Sprite.Right * scale);
+        double maxY = Math.Max(minY, work.Bottom - Sprite.Bottom * scale);
         origin = new Point(Math.Clamp(origin.X, minX, maxX), Math.Clamp(origin.Y, minY, maxY));
         double radius = WalkTargetRadius * scale;
         var nearby = new Rect(

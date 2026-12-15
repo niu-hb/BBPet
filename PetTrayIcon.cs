@@ -10,6 +10,8 @@ internal static class PetTrayIcon
 {
     private const byte IconSize = 32;
     private const int EntryOffset = 22;
+    private const ushort BitsPerPixel = 32;
+    private const double Dpi = 96;
 
     public static Icon Create(BitmapSource image)
     {
@@ -20,7 +22,7 @@ internal static class PetTrayIcon
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (var drawing = visual.RenderOpen())
             drawing.DrawImage(image, new Rect((IconSize - width) / 2, (IconSize - height) / 2, width, height));
-        var iconBitmap = new RenderTargetBitmap(IconSize, IconSize, 96, 96, PixelFormats.Pbgra32);
+        var iconBitmap = new RenderTargetBitmap(IconSize, IconSize, Dpi, Dpi, PixelFormats.Pbgra32);
         iconBitmap.Render(visual);
 
         var encoder = new PngBitmapEncoder();
@@ -39,7 +41,7 @@ internal static class PetTrayIcon
         writer.Write((byte)0);   // No palette
         writer.Write((byte)0);   // Reserved
         writer.Write((ushort)1); // Color planes
-        writer.Write((ushort)32);
+        writer.Write(BitsPerPixel);
         writer.Write((uint)png.Length);
         writer.Write((uint)EntryOffset);
         png.Position = 0;

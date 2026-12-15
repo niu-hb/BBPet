@@ -10,9 +10,9 @@ internal sealed partial class PetWindow
     {
         var work = SystemParameters.WorkArea;
         const double Margin = 12;
-        origin = new(config.Window.X ?? work.Right - sprite.Right * scale - Margin,
-            config.Window.Y ?? work.Bottom - sprite.Bottom * scale - Margin);
-        origin = PetLayout.ClampPet(origin, sprite, scale, Desktop);
+        origin = new(config.Window.X ?? work.Right - Sprite.Right * scale - Margin,
+            config.Window.Y ?? work.Bottom - Sprite.Bottom * scale - Margin);
+        origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
         placed = true;
         UpdateViewport();
     }
@@ -32,7 +32,7 @@ internal sealed partial class PetWindow
 
     private void UpdateViewport()
     {
-        Rect bounds = sprite;
+        Rect bounds = Sprite;
         foreach (var (_, position) in orbs.Values)
             bounds.Union(PetLayout.OrbBounds(position));
         if (aggregate is not null)
@@ -45,7 +45,7 @@ internal sealed partial class PetWindow
         if (badge.Text.Length > 0)
         {
             badge.Measure(new Size(SceneWidth, SceneHeight));
-            Point marker = new(sprite.Right - badge.DesiredSize.Width, sprite.Top);
+            Point marker = new(Sprite.Right - badge.DesiredSize.Width, Sprite.Top);
             PlaceElement(badge, marker);
             bounds.Union(new Rect(marker, badge.DesiredSize));
         }
@@ -56,7 +56,7 @@ internal sealed partial class PetWindow
             double y = bounds.Top - bubble.DesiredSize.Height - PetLayout.ContentGap;
             if (y < screen.Top && screen.Bottom - bounds.Bottom > bounds.Top - screen.Top)
                 y = bounds.Bottom + PetLayout.ContentGap;
-            Point label = new(PetLayout.FitX(sprite.Left + sprite.Width / 2, bubble.DesiredSize.Width, screen), y);
+            Point label = new(PetLayout.FitX(Sprite.Left + Sprite.Width / 2, bubble.DesiredSize.Width, screen), y);
             PlaceElement(bubble, label);
             bounds.Union(new Rect(label, bubble.DesiredSize));
         }
@@ -103,7 +103,7 @@ internal sealed partial class PetWindow
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
         dragging = true;
-        origin = PetLayout.ClampPet(dragOrigin + delta, sprite, scale, Desktop);
+        origin = PetLayout.ClampPet(dragOrigin + delta, Sprite, scale, Desktop);
         PositionWindow();
     }
 
