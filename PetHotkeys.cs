@@ -32,11 +32,18 @@ internal sealed class PetHotkeys : IDisposable
 
     public bool IsRegistered(HotkeyBinding binding) => registrations.ContainsKey(binding);
 
-    public bool TryApply(HotkeySettings settings, Func<bool> applyStartup, out string? error)
+    public string RetryMissing(HotkeySettings settings)
+    {
+        var failures = RegisterPending(settings, registrations);
+        BindActions(settings);
+        return string.Join(Environment.NewLine, failures);
+    }
+
+    public bool TryApply(HotkeySettings settings, Func<bool> commit, out string? error)
     {
         var added = new Dictionary<HotkeyBinding, int>();
         string[] failures = RegisterPending(settings, added);
-        if (failures.Length > 0 || !applyStartup())
+        if (failures.Length > 0 || !commit())
         {
             foreach (int id in added.Values)
                 Unregister(id);

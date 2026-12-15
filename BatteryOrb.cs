@@ -26,7 +26,7 @@ internal sealed class BatteryOrb : FrameworkElement
     private readonly string label;
     private readonly bool animated;
     private readonly bool critical;
-    private readonly bool offline;
+    private readonly string? readingLabel;
     private BatteryDevice? device;
     private double seconds;
 
@@ -34,12 +34,12 @@ internal sealed class BatteryOrb : FrameworkElement
     {
         this.device = device;
         level = device.Battery;
-        color = level is null ? Unknown : !device.Connected ? Dim :
+        color = level is null ? Unknown : !device.Connected || device.IsCached ? Dim :
             level > 60 ? High : level >= 20 ? Medium : Low;
         label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
-        animated = device.Connected && level is > 60 or < 20;
+        animated = device.Connected && !device.IsCached && level is > 60 or < 20;
         critical = level is < 20;
-        offline = !device.Connected;
+        readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
         var details = new ToolTip { Content = DetailText(device) };
         ToolTip = details;
         ToolTipOpening += (_, _) => details.Content = DetailText(this.device!);
@@ -89,9 +89,9 @@ internal sealed class BatteryOrb : FrameworkElement
         else if (level is > 0)
             DrawArc(dc, level.Value, critical ? 0.65 + 0.35 * pulse : 1);
 
-        DrawCaption(dc, label, label.Length > 3 ? 11 : 14, offline ? Center.Y - 5 : Center.Y);
-        if (offline)
-            DrawCaption(dc, "未连接", 8, Center.Y + 6);
+        DrawCaption(dc, label, label.Length > 3 ? 11 : 14, readingLabel is not null ? Center.Y - 5 : Center.Y);
+        if (readingLabel is not null)
+            DrawCaption(dc, readingLabel, 8, Center.Y + 6);
     }
 
     private static Geometry CreateScaleTicks()

@@ -131,7 +131,7 @@ internal sealed class ConfigurationStore
         return config;
     }
 
-    public void Save(Configuration config)
+    public bool Save(Configuration config)
     {
         try
         {
@@ -139,9 +139,13 @@ internal sealed class ConfigurationStore
             string temp = ConfigPath + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(config, Json));
             File.Move(temp, ConfigPath, overwrite: true);
+            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { Log("保存配置失败", error); }
+        {
+            Log("保存配置失败", error);
+            return false;
+        }
     }
 
     public static void Log(string message, Exception? error = null)

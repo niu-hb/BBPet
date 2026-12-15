@@ -348,7 +348,10 @@
                                     <ComboBox x:Name="HomeKey" Margin="0,4,0,0" AutomationProperties.Name="回到右下角按键" />
                                 </UniformGrid>
                                 <TextBlock x:Name="HomeKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
-                                <Button Content="恢复默认快捷键" HorizontalAlignment="Left" Click="ResetShortcuts" />
+                                <WrapPanel>
+                                    <Button Content="恢复默认快捷键" Click="ResetShortcuts" />
+                                    <Button Content="重试注册" Margin="8,0,0,0" Click="RetryShortcuts" />
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">

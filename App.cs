@@ -24,6 +24,8 @@ internal sealed class App : Application
     private BluetoothMonitor monitor = null!;
     private PetWindow pet = null!;
     private TrayIcon? tray;
+    private TrayBatteryPanel? batteryPanel;
+    private TrayMenuWindow? batteryWindow;
     private PetHotkeys? hotkeys;
     private SettingsWindow? settings;
     private EventWaitHandle? activate;
@@ -105,7 +107,7 @@ internal sealed class App : Application
         config = store.Load();
         catalog = new();
         catalog.Refresh(config);
-        monitor = new(config, Save, Dispatcher);
+        monitor = new(config, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
         pet = new(config, definition, Save, monitor.RequestRefresh);
         pet.Closing += (_, e) =>
@@ -124,6 +126,8 @@ internal sealed class App : Application
         {
             pet.UpdateDevices(devices, state);
             settings?.UpdateDeviceDetails(devices);
+            if (batteryWindow?.IsVisible == true)
+                batteryPanel!.Update(devices, state, config.Visibility);
         };
         monitor.Alert += (device, threshold) =>
         {
@@ -150,7 +154,7 @@ internal sealed class App : Application
         if (!fullscreenSuppressed && (!config.Window.Hidden || tray?.IsRegistered != true) && !pet.IsVisible)
             pet.Show();
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome);
-        monitor.Start(() => pet.IsVisible && pet.IsExpanded);
+        monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         if (!IsDebugBuild)
         {
@@ -194,6 +198,8 @@ internal sealed class App : Application
 
     private Action PopulateMenu(ItemsControl menu, bool trayMenu)
     {
+        if (trayMenu)
+            Add("快速查看电量", "\uE83F", () => OpenBatteryPanel(menu.PointToScreen(new Point(menu.ActualWidth, 0))));
         MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
         Add("开始散步", "\uE805", StartWalk);
         Add("原地卧趴", "\uE769", pet.StopWalk);
@@ -233,6 +239,23 @@ internal sealed class App : Application
         }
     }
 
+    private void OpenBatteryPanel(Point anchor)
+    {
+        if (batteryWindow is null)
+        {
+            batteryPanel = new(monitor.RequestRefresh);
+            batteryWindow = new(batteryPanel,
+                () => batteryPanel.Update(monitor.Devices, monitor.State, config.Visibility), "蓝电兽 · 蓝牙电量");
+        }
+
+        // The menu closes on Click. Activate the panel once that input has finished routing.
+        Dispatcher.InvokeAsync(() =>
+        {
+            batteryWindow.OpenAt((int)anchor.X, (int)anchor.Y);
+            monitor.RequestRefresh();
+        }, DispatcherPriority.Background);
+    }
+
     private void ToggleAutoStart()
     {
         bool enabled = !config.AutoStart;
@@ -242,8 +265,16 @@ internal sealed class App : Application
             return;
         }
         config.AutoStart = enabled;
+        if (!store.Save(config))
+        {
+            config.AutoStart = !enabled;
+            string message = SettingsWindow.TrySetAutoStart(config.AutoStart)
+                ? "无法保存设置。请检查配置目录是否可写后重试。"
+                : "无法保存设置，也无法恢复原来的开机启动设置。";
+            MessageBox.Show(message, "蓝电兽", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         settings?.UpdateAutoStartSelection();
-        Save();
     }
 
     private void Quit(int code = 0)
@@ -329,10 +360,13 @@ internal sealed class App : Application
         if (settings is null)
         {
             catalog.Refresh(config);
-            settings = new(config, catalog, monitor.Devices, hotkeys!, () =>
+            settings = new(config, catalog, monitor.Devices, hotkeys!, draft =>
+            {
+                catalog.GetCurrent(draft);
+                return store.Save(draft);
+            }, () =>
             {
                 PetDefinition definition = catalog.GetCurrent(config);
-                Save();
                 pet.ApplySettings(definition);
                 pet.RefreshAlertPreferences();
                 ConfigureFullscreen();

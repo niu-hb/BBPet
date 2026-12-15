@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace BBPet;
 
@@ -11,12 +12,13 @@ internal sealed class TrayMenuWindow : Window
 {
     private const uint KeepSizeOrderAndActivation = 0x0001 | 0x0004 | 0x0010;
     private readonly Action prepare;
+    private (int X, int Y) anchor;
 
-    public TrayMenuWindow(Menu menu, Action prepare)
+    public TrayMenuWindow(FrameworkElement content, Action prepare, string title = "蓝电兽 · 托盘菜单")
     {
         this.prepare = prepare;
-        Title = "蓝电兽 · 托盘菜单";
-        Content = menu;
+        Title = title;
+        Content = content;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
         WindowStyle = WindowStyle.None;
@@ -26,6 +28,11 @@ internal sealed class TrayMenuWindow : Window
         ShowActivated = false;
         Topmost = true;
         Deactivated += (_, _) => Hide();
+        SizeChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+        {
+            if (IsVisible)
+                PositionAt(anchor.X, anchor.Y);
+        }, DispatcherPriority.Loaded);
         AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) =>
         {
             if (IsVisible)
@@ -45,6 +52,7 @@ internal sealed class TrayMenuWindow : Window
     {
         if (IsVisible)
             return;
+        anchor = (x, y);
         prepare();
         // A real foreground window stays open after Explorer releases its mouse capture.
         // Position the transparent window before revealing it to avoid a flash at its old position.
@@ -54,7 +62,7 @@ internal sealed class TrayMenuWindow : Window
         PositionAt(x, y);
         Opacity = 1;
         Activate();
-        ((Menu)Content).Focus();
+        ((FrameworkElement)Content).Focus();
     }
 
     private void PositionAt(int x, int y)

@@ -6,7 +6,7 @@ using Windows.Devices.Radios;
 
 namespace BBPet;
 
-internal sealed partial class BluetoothMonitor(Configuration config, Action save, Dispatcher dispatcher) : IDisposable
+internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> save, Dispatcher dispatcher) : IDisposable
 {
     private const string ConnectedProperty = "System.Devices.Aep.IsConnected";
     private const string ContainerProperty = "System.Devices.Aep.ContainerId";
@@ -15,6 +15,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
     private const int ReadConcurrency = 4;
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OfflineLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan OnlineCacheLifetime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ReadingCheckpointInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan UnsupportedInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SystemIdleThreshold = TimeSpan.FromMinutes(5);
@@ -45,6 +46,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
     private bool refreshAll;
 
     public IReadOnlyList<BatteryDevice> Devices { get; private set; } = [];
+    public BluetoothState State => state;
     public event Action<IReadOnlyList<BatteryDevice>, BluetoothState>? Changed;
     public event Action<BatteryDevice, int>? Alert;
 
@@ -378,9 +380,15 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
             var reading = readings.GetValueOrDefault(id);
             if (group.Connected && reading is { Value: int value })
                 return new BatteryDevice(id, group.Name, true, value, reading.ReadAt, reading.Source);
-            if (!group.Connected && entry?.DisconnectedAt is DateTimeOffset disconnected &&
-                now - disconnected < OfflineLifetime && entry.LastBattery is int cached)
-                return new BatteryDevice(id, group.Name, false, cached, entry.ReadAt, entry.Source, IsCached: true);
+            if (entry?.LastBattery is int cached)
+            {
+                var last = WithLatestReadTime(id, entry);
+                bool usable = group.Connected
+                    ? last.ReadAt is DateTimeOffset readAt && now - readAt < OnlineCacheLifetime
+                    : last.DisconnectedAt is DateTimeOffset disconnected && now - disconnected < OfflineLifetime;
+                if (usable)
+                    return new BatteryDevice(id, group.Name, group.Connected, cached, last.ReadAt, last.Source, IsCached: true);
+            }
             return new BatteryDevice(id, group.Name, group.Connected, null);
         }).ToArray();
         Changed?.Invoke(Devices, state);
@@ -394,10 +402,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Action save
 
     private void Flush()
     {
-        if (!dirty)
-            return;
-        save();
-        dirty = false;
+        if (dirty && save())
+            dirty = false;
     }
 
     public void Dispose()

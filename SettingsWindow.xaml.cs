@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
     private readonly Configuration config;
     private readonly PetCatalog catalog;
     private readonly Action apply;
+    private readonly Func<Configuration, bool> persist;
     private readonly ObservableCollection<BatteryDevice> order;
     private readonly Dictionary<string, string> aliases;
     private readonly HashSet<string> mutedDevices;
@@ -30,11 +31,12 @@ public partial class SettingsWindow : Window
     private sealed record Choice<T>(T Value, string Label);
 
     internal SettingsWindow(Configuration config, PetCatalog catalog, IReadOnlyList<BatteryDevice> devices,
-        PetHotkeys hotkeys, Action apply)
+        PetHotkeys hotkeys, Func<Configuration, bool> persist, Action apply)
     {
         this.config = config;
         this.catalog = catalog;
         this.apply = apply;
+        this.persist = persist;
         this.hotkeys = hotkeys;
         aliases = new(config.Devices.Aliases);
         mutedDevices = new(config.Devices.MutedAlerts);
@@ -280,36 +282,58 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var shortcuts = ReadShortcuts();
-        bool autoStart = AutoStart.IsChecked == true;
-        if (!ApplyShortcutsAndStartup(shortcuts, autoStart))
+        int selectedRate = (int)Rate.SelectedValue;
+        var draft = new Configuration
+        {
+            Version = config.Version,
+            CurrentPet = (string)Pet.SelectedValue,
+            Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue),
+            Polling = new(expanded, active, idle),
+            FrameRate = selectedRate == Adaptive
+                ? config.FrameRate with { Mode = FrameMode.Adaptive, AdaptiveCeiling = (int)Ceiling.SelectedValue }
+                : new(FrameMode.Fixed, selectedRate, (int)Ceiling.SelectedValue),
+            Window = config.Window with
+            {
+                ScaleLevel = (ScaleLevel)Scale.SelectedValue,
+                HideInFullscreen = HideInFullscreen.IsChecked == true
+            },
+            AutoStart = AutoStart.IsChecked == true,
+            Hotkeys = ReadShortcuts(),
+            LowBattery = config.LowBattery with { NotificationMode = (BatteryNotificationMode)NotificationMode.SelectedValue },
+            Devices = new()
+            {
+                Order = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToList(),
+                Aliases = aliases,
+                Cache = config.Devices.Cache,
+                MutedAlerts = mutedDevices
+            },
+            AlertState = config.AlertState
+        };
+        if (!TryCommitSettings(draft))
             return;
 
-        config.CurrentPet = (string)Pet.SelectedValue;
-        config.Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue);
-        config.Polling = new(expanded, active, idle);
-        int selectedRate = (int)Rate.SelectedValue;
-        config.FrameRate = selectedRate == Adaptive
-            ? config.FrameRate with { Mode = FrameMode.Adaptive, AdaptiveCeiling = (int)Ceiling.SelectedValue }
-            : new(FrameMode.Fixed, selectedRate, (int)Ceiling.SelectedValue);
-        config.Window = config.Window with
-        {
-            ScaleLevel = (ScaleLevel)Scale.SelectedValue,
-            HideInFullscreen = HideInFullscreen.IsChecked == true
-        };
-        config.AutoStart = autoStart;
-        config.Hotkeys = shortcuts;
-        config.LowBattery = config.LowBattery with { NotificationMode = (BatteryNotificationMode)NotificationMode.SelectedValue };
-        var ordered = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToArray();
-        config.Devices.Order.Clear();
-        config.Devices.Order.AddRange(ordered);
-        config.Devices.Aliases.Clear();
-        foreach (var entry in aliases)
-            config.Devices.Aliases.Add(entry.Key, entry.Value);
-        config.Devices.MutedAlerts.Clear();
-        config.Devices.MutedAlerts.UnionWith(mutedDevices);
+        ApplySavedSettings(draft);
         apply();
         Close();
+    }
+
+    private void ApplySavedSettings(Configuration draft)
+    {
+        config.CurrentPet = draft.CurrentPet;
+        config.Visibility = draft.Visibility;
+        config.Polling = draft.Polling;
+        config.FrameRate = draft.FrameRate;
+        config.Window = draft.Window;
+        config.AutoStart = draft.AutoStart;
+        config.Hotkeys = draft.Hotkeys;
+        config.LowBattery = draft.LowBattery;
+        config.Devices.Order.Clear();
+        config.Devices.Order.AddRange(draft.Devices.Order);
+        config.Devices.Aliases.Clear();
+        foreach (var entry in draft.Devices.Aliases)
+            config.Devices.Aliases.Add(entry.Key, entry.Value);
+        config.Devices.MutedAlerts.Clear();
+        config.Devices.MutedAlerts.UnionWith(draft.Devices.MutedAlerts);
     }
 
     internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;

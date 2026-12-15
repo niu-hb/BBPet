@@ -70,25 +70,58 @@ public partial class SettingsWindow
     private string HelpLabel(HotkeyBinding? saved) => saved is null ? "已禁用" :
         hotkeys.IsRegistered(saved) ? saved.Display : $"{saved.Display}（未注册）";
 
-    private bool ApplyShortcutsAndStartup(HotkeySettings shortcuts, bool autoStart)
+    private void RetryShortcuts(object sender, RoutedEventArgs e)
     {
-        if (!shortcuts.IsValid())
+        if (ReadShortcuts() != config.Hotkeys)
+        {
+            ErrorMessage.Text = "请先保存快捷键修改。";
+            return;
+        }
+        ErrorMessage.Text = hotkeys.RetryMissing(config.Hotkeys);
+        UpdateShortcutStatus();
+        UpdateShortcutHelp();
+    }
+
+    private bool TryCommitSettings(Configuration draft)
+    {
+        if (!draft.Hotkeys.IsValid())
         {
             ShortcutsTab.IsSelected = true;
             ErrorMessage.Text = "三个动作不能使用重复的快捷键。";
             return false;
         }
 
-        bool ApplyStartup() => App.IsDebugBuild || autoStart == config.AutoStart || TrySetAutoStart(autoStart);
+        bool Commit()
+        {
+            bool startupChanged = !App.IsDebugBuild && draft.AutoStart != config.AutoStart;
+            if (startupChanged && !TrySetAutoStart(draft.AutoStart))
+            {
+                StartupTab.IsSelected = true;
+                ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
+                return false;
+            }
+            if (persist(draft))
+                return true;
+
+            ErrorMessage.Text = startupChanged && !TrySetAutoStart(config.AutoStart)
+                ? "无法保存设置，也无法恢复原来的开机启动设置。" : "无法保存设置。请检查配置目录是否可写后重试。";
+            return false;
+        }
+
         string? error = null;
-        bool applied = shortcuts == config.Hotkeys ? ApplyStartup() : hotkeys.TryApply(shortcuts, ApplyStartup, out error);
+        bool sameShortcuts = draft.Hotkeys == config.Hotkeys;
+        bool applied = sameShortcuts ? Commit() : hotkeys.TryApply(draft.Hotkeys, Commit, out error);
         if (applied)
+        {
+            if (sameShortcuts)
+                hotkeys.RetryMissing(draft.Hotkeys);
             return true;
+        }
         if (error is not null)
+        {
             ShortcutsTab.IsSelected = true;
-        else
-            StartupTab.IsSelected = true;
-        ErrorMessage.Text = error ?? "无法写入 Windows 开机启动设置。";
+            ErrorMessage.Text = error;
+        }
         return false;
     }
 }
