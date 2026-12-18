@@ -9,14 +9,20 @@ internal sealed partial class PetWindow
 {
     private void Place()
     {
-        var work = SystemParameters.WorkArea;
-        const double Margin = 12;
-        origin = new(config.Window.X ?? work.Right - Sprite.Right * scale - Margin,
-            config.Window.Y ?? work.Bottom - Sprite.Bottom * scale - Margin);
+        Point defaultHome = HomeOrigin();
+        origin = new(config.Window.X ?? defaultHome.X, config.Window.Y ?? defaultHome.Y);
         home = config.Window.X is null && config.Window.Y is null ? origin : null;
         MoveOnScreen(origin);
         placed = true;
         UpdateViewport();
+    }
+
+    private Point HomeOrigin()
+    {
+        var work = SystemParameters.WorkArea;
+        const double Margin = 12;
+        return new(work.Right - normalSprite.Right * scale - Margin,
+            work.Bottom - normalSprite.Bottom * scale - Margin);
     }
 
     public void HandleDisplayChange()
@@ -24,7 +30,7 @@ internal sealed partial class PetWindow
         // A drag keeps the pet within the desktop and stores the new position when it ends.
         if (!placed || press is not null)
             return;
-        if (origin == home)
+        if (origin == home && pose != Pose.Walking)
             Place();
         else
             MoveOnScreen(displacedFrom ?? origin);
@@ -176,6 +182,7 @@ internal sealed partial class PetWindow
         if (!dragging)
             return;
         dragging = false;
+        RecordInteraction();
         if (IsExpanded)
             BuildOrbits();
         else

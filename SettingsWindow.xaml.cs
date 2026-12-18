@@ -71,6 +71,7 @@ public partial class SettingsWindow : Window
             (BatteryNotificationMode.Always, "始终发送"), (BatteryNotificationMode.Off, "关闭 Windows 通知"));
         InitializeLowBattery();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
+        IdleLieMinutes.Text = config.Window.IdleLieMinutes.ToString();
         InitializeShortcuts();
         StartWatchingPets();
         Closed += (_, _) =>
@@ -284,6 +285,14 @@ public partial class SettingsWindow : Window
 
     private void SaveSettings(object sender, RoutedEventArgs e)
     {
+        if (!int.TryParse(IdleLieMinutes.Text, out int idleLieMinutes) ||
+            idleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes)
+        {
+            AppearanceTab.IsSelected = true;
+            ErrorMessage.Text = $"自动卧趴需为 0–{WindowSettings.MaximumIdleLieMinutes} 分钟的整数。";
+            return;
+        }
+
         if (!int.TryParse(Expanded.Text, out int expanded) || !int.TryParse(Active.Text, out int active) ||
             !int.TryParse(Idle.Text, out int idle) || !new PollingSettings(expanded, active, idle).IsValid())
         {
@@ -308,7 +317,8 @@ public partial class SettingsWindow : Window
             Window = config.Window with
             {
                 ScaleLevel = (ScaleLevel)Scale.SelectedValue,
-                HideInFullscreen = HideInFullscreen.IsChecked == true
+                HideInFullscreen = HideInFullscreen.IsChecked == true,
+                IdleLieMinutes = idleLieMinutes
             },
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),

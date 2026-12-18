@@ -78,6 +78,7 @@ internal sealed partial class PetWindow : Window
     private bool subscribed;
     private bool placed;
     private bool fullscreenSuppressed;
+    private double lastInteraction;
     private TimeSpan? lastRendering;
 
     public PetWindow(Configuration config, PetDefinition pet, Action save, Action refresh)
@@ -118,6 +119,7 @@ internal sealed partial class PetWindow : Window
         image.MouseMove += OnDrag;
         image.MouseLeftButtonUp += OnRelease;
         image.LostMouseCapture += (_, _) => EndDrag();
+        PreviewMouseDown += (_, _) => RecordInteraction();
         IsVisibleChanged += (_, _) => SubscribeRendering();
         Loaded += (_, _) =>
         {
@@ -129,6 +131,20 @@ internal sealed partial class PetWindow : Window
     }
 
     public bool IsExpanded => stage == Stage.Expanded;
+
+    public void RecordInteraction() => lastInteraction = Now;
+
+    private void RestWhenIdle(double now)
+    {
+        int minutes = config.Window.IdleLieMinutes;
+        if (minutes == 0 || pose != Pose.Sitting || press is not null ||
+            stage is Stage.Eating or Stage.Burping || alertText is not null || ContextMenu?.IsOpen == true ||
+            now - lastInteraction < TimeSpan.FromMinutes(minutes).TotalSeconds)
+            return;
+        if (IsExpanded)
+            Collapse();
+        SetPose(Pose.Lying);
+    }
 
     public void SetFullscreenSuppressed(bool suppressed)
     {
@@ -145,6 +161,7 @@ internal sealed partial class PetWindow : Window
 
     public void ApplySettings(PetDefinition definition)
     {
+        RecordInteraction();
         bool petChanged = !ReferenceEquals(pet, definition);
         double previousScale = scale;
         pet = definition;
@@ -165,7 +182,16 @@ internal sealed partial class PetWindow : Window
         walkSprite.Union(normalSprite);
         walkSprite.Union(rightFacingSprite);
         if (placed)
-            origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
+        {
+            if (origin == home && pose != Pose.Walking)
+            {
+                origin = HomeOrigin();
+                home = origin;
+                MoveOnScreen(origin);
+            }
+            else
+                origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
+        }
         if (pose == Pose.Walking && (petChanged || scale != previousScale))
         {
             walkSpeed = 0;
@@ -390,6 +416,7 @@ internal sealed partial class PetWindow : Window
         if (!clock.ShouldRender(now))
             return;
         AdvanceAnimation(now);
+        RestWhenIdle(now);
         if (pose == Pose.Walking)
             AdvanceWalk(now);
         RenderPet(now);
@@ -513,6 +540,7 @@ internal sealed partial class PetWindow : Window
         if (subscribed)
             return;
         lastWalkFrame = Now;
+        RecordInteraction();
         clock.Reset(config.FrameRate, lastWalkFrame);
         lastRendering = null;
         CompositionTarget.Rendering += Render;

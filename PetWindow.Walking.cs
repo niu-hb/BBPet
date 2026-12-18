@@ -6,8 +6,9 @@ namespace BBPet;
 internal sealed partial class PetWindow
 {
     private enum Pose { Sitting, Lying, Walking }
-    private const double WalkSpeed = 78;
-    private const double WalkAcceleration = 260;
+    private const double WalkSpeed = 58;
+    private const double HomeWalkSpeed = 76;
+    private const double WalkAcceleration = 180;
     private const double MaximumWalkStepSeconds = 0.1;
     private const double MinimumHorizontalTurn = 12;
     private const double WalkTargetRadius = 250;
@@ -20,25 +21,32 @@ internal sealed partial class PetWindow
     private double walkSpeed;
     private double walkAnimationSeconds;
     private Point walkTarget;
+    private bool returningHome;
 
     public void StartWalk()
     {
-        if (!IsVisible || press is not null || pose == Pose.Walking)
+        RecordInteraction();
+        if (!IsVisible || press is not null || (pose == Pose.Walking && !returningHome))
             return;
         if (!placed)
             Place();
         if (stage != Stage.Idle)
             Collapse();
         walkSpeed = walkAnimationSeconds = 0;
+        returningHome = false;
         displacedFrom = null;
+        // WPF can render during the pose's viewport update. Seed the destination and clock first.
+        walkTarget = origin;
+        lastWalkFrame = Now;
         SetPose(Pose.Walking);
-        lastWalkFrame = poseStart;
-        ChooseWalkTarget();
+        if (walkTarget == origin)
+            ChooseWalkTarget();
         UpdateViewport();
     }
 
     public void StopWalk()
     {
+        RecordInteraction();
         if ((!IsVisible && !fullscreenSuppressed) || press is not null)
             return;
         if (stage != Stage.Idle)
@@ -48,17 +56,31 @@ internal sealed partial class PetWindow
 
     public void ReturnHome()
     {
+        RecordInteraction();
+        if (returningHome)
+            return;
         if (image.IsMouseCaptured)
         {
             dragging = false;
             image.ReleaseMouseCapture();
         }
-        SetPose(Pose.Sitting);
         if (stage != Stage.Idle)
             Collapse();
-        config.Window = config.Window with { X = null, Y = null };
-        Place();
-        save();
+        if (!placed)
+            Place();
+        if (pose != Pose.Walking)
+            walkAnimationSeconds = 0;
+        walkSpeed = 0;
+        returningHome = true;
+        displacedFrom = null;
+        walkTarget = HomeOrigin();
+        lastWalkFrame = Now;
+        SetPose(Pose.Walking);
+        if (!returningHome)
+            return;
+        FaceWalkTarget();
+        if (walkTarget == origin)
+            FinishReturnHome();
     }
 
     private void SetPose(Pose next)
@@ -67,6 +89,9 @@ internal sealed partial class PetWindow
             return;
         pose = next;
         poseStart = Now;
+        RecordInteraction();
+        if (next != Pose.Walking)
+            returningHome = false;
         if (next == Pose.Sitting)
             image.RenderTransform = Transform.Identity;
         RenderPet(poseStart);
@@ -78,6 +103,12 @@ internal sealed partial class PetWindow
 
     private void ChooseWalkTarget()
     {
+        if (returningHome)
+        {
+            walkTarget = HomeOrigin();
+            FaceWalkTarget();
+            return;
+        }
         Matrix fromDevice = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
         Rect work = MonitorWorkArea.At(scene.PointToScreen(Feet)) is { } pixels
             ? Rect.Transform(pixels, fromDevice)
@@ -92,6 +123,11 @@ internal sealed partial class PetWindow
             new Point(Math.Max(minX, origin.X - radius), Math.Max(minY, origin.Y - radius)),
             new Point(Math.Min(maxX, origin.X + radius), Math.Min(maxY, origin.Y + radius)));
         walkTarget = PickWalkTarget(nearby);
+        FaceWalkTarget();
+    }
+
+    private void FaceWalkTarget()
+    {
         double horizontal = walkTarget.X - origin.X;
         if (Math.Abs(horizontal) >= MinimumHorizontalTurn * scale)
             image.RenderTransform = horizontal > 0 ? FaceRight : Transform.Identity;
@@ -113,21 +149,30 @@ internal sealed partial class PetWindow
 
     private void AdvanceWalk(double now)
     {
+        // Layout can raise a nested rendering event before the outer frame finishes.
+        if (now <= lastWalkFrame)
+            return;
         double elapsed = Math.Min(now - lastWalkFrame, MaximumWalkStepSeconds);
         lastWalkFrame = now;
         Vector remaining = walkTarget - origin;
         double length = remaining.Length;
         // Slow enough to reach zero speed at the waypoint before changing direction.
-        double targetSpeed = Math.Min(WalkSpeed, Math.Sqrt(2 * WalkAcceleration * length / scale));
+        double cruisingSpeed = returningHome ? HomeWalkSpeed : WalkSpeed;
+        double targetSpeed = Math.Min(cruisingSpeed, Math.Sqrt(2 * WalkAcceleration * length / scale));
         double speedChange = WalkAcceleration * elapsed;
         double nextSpeed = Math.Clamp(targetSpeed, walkSpeed - speedChange, walkSpeed + speedChange);
         double distance = Math.Min(length, (walkSpeed + nextSpeed) / 2 * elapsed * scale);
-        walkAnimationSeconds += distance / (WalkSpeed * scale);
+        walkAnimationSeconds += distance / (cruisingSpeed * scale);
         walkSpeed = nextSpeed;
         if (length <= distance)
         {
             origin = walkTarget;
             walkSpeed = 0;
+            if (returningHome)
+            {
+                FinishReturnHome();
+                return;
+            }
             ChooseWalkTarget();
         }
         else
@@ -137,5 +182,15 @@ internal sealed partial class PetWindow
             UpdateViewport();
         else
             PositionWindow();
+    }
+
+    private void FinishReturnHome()
+    {
+        origin = walkTarget;
+        home = origin;
+        displacedFrom = null;
+        SetPose(Pose.Sitting);
+        config.Window = config.Window with { X = null, Y = null };
+        save();
     }
 }

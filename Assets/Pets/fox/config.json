@@ -23,7 +23,7 @@
     },
     "walk": {
       "loop": true,
-      "frameRate": 16,
+      "frameRate": 10,
       "frames": ["walk-0.png", "walk-1.png", "walk-2.png", "walk-3.png", "walk-4.png", "walk-5.png", "walk-6.png", "walk-7.png"]
     },
     "look": {

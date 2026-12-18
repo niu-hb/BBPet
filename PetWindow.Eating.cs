@@ -57,6 +57,7 @@ internal sealed partial class PetWindow
         stageStart = next;
         if (eatingSelected && UneatenDevices().Length > 0)
         {
+            RecordInteraction();
             stage = Stage.Expanded;
             if (alertText is not null)
                 alertUntil = next + AlertSeconds;
@@ -74,6 +75,7 @@ internal sealed partial class PetWindow
     // Unlike Collapse, this keeps low battery alerts that arrived during the meal.
     private void EndMeal(double now)
     {
+        RecordInteraction();
         stage = Stage.Idle;
         stageStart = now;
         eaten.Clear();

@@ -238,7 +238,7 @@
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem Header="宠物外观">
+            <TabItem x:Name="AppearanceTab" Header="宠物外观">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
                         <Border Style="{StaticResource Card}">
@@ -272,6 +272,9 @@
                                         <ComboBox x:Name="Ceiling" />
                                     </StackPanel>
                                 </Grid>
+                                <Label Target="{Binding ElementName=IdleLieMinutes}" Content="无交互后自动卧趴（分钟）" Padding="0" Margin="0,8,0,0" />
+                                <TextBox x:Name="IdleLieMinutes" />
+                                <TextBlock Text="填 0 可关闭自动卧趴。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -410,6 +413,8 @@
                                 <TextBlock Text="单击宠物展开电量球，再单击一次播放进食动画。单击某个电量球只吃掉这一个。进食时单击宠物可跳过动画并收起。拖动宠物可调整位置。"
                                            Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="右键宠物或托盘图标可刷新、打开设置或退出。双击托盘图标可显示宠物。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="宠物静止且久未交互时会自动卧趴，点击宠物即可起身。等待时间可在「宠物外观」中修改。"
                                            Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>

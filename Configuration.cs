@@ -28,7 +28,12 @@ internal sealed record FrameSettings(FrameMode Mode = FrameMode.Fixed, int Fixed
         AdaptiveFloor == Rates[0];
 }
 internal sealed record WindowSettings(double? X = null, double? Y = null,
-    ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false, bool HideInFullscreen = true);
+    ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false, bool HideInFullscreen = true,
+    int IdleLieMinutes = WindowSettings.DefaultIdleLieMinutes)
+{
+    public const int DefaultIdleLieMinutes = 5;
+    public const int MaximumIdleLieMinutes = 1440;
+}
 internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30,
     BatteryNotificationMode NotificationMode = BatteryNotificationMode.WhenPetHidden)
 {
@@ -70,7 +75,8 @@ internal sealed class Configuration
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
             Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
-            Window is null || Hotkeys?.IsValid() != true ||
+            Window is null || Window.IdleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes ||
+            Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||

@@ -248,7 +248,11 @@ internal sealed class App : Application
             {
                 Header = label, Tag = glyph, Style = (Style)MenuStyles["PetMenuItem"]
             };
-            item.Click += (_, _) => action();
+            item.Click += (_, _) =>
+            {
+                pet.RecordInteraction();
+                action();
+            };
             menu.Items.Add(item);
             return item;
         }
@@ -317,6 +321,7 @@ internal sealed class App : Application
     {
         if (Dispatcher.HasShutdownStarted)
             return;
+        pet.RecordInteraction();
         config.Window = config.Window with { Hidden = false };
         RefreshFullscreen();
         if (!fullscreenSuppressed)

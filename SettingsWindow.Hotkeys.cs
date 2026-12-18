@@ -64,7 +64,7 @@ public partial class SettingsWindow
     {
         var saved = config.Hotkeys;
         ShortcutHelp.Text = $"{HelpLabel(saved.Start)}　开始散步\n{HelpLabel(saved.Stop)}　原地卧趴\n" +
-            $"{HelpLabel(saved.Home)}　回到主屏幕右下角";
+            $"{HelpLabel(saved.Home)}　走回主屏幕右下角";
     }
 
     private string HelpLabel(HotkeyBinding? saved) => saved is null ? "已禁用" :
