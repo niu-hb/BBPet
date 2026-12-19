@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace BBPet;
@@ -8,6 +10,36 @@ internal sealed partial class PetWindow
     // Eaten devices keep their empty place until the pet collapses, so refreshes do not move or restore orbs.
     private readonly HashSet<string> eaten = [];
     private bool eatingSelected;
+
+    private static double EatDuration(PetDefinition definition) =>
+        Math.Max(MinimumEatSeconds, definition.Duration("eat"));
+
+    private void RebaseBite(PetDefinition previous, Point previousOrigin, double previousScale, double now)
+    {
+        if (stage != Stage.Eating || moving is null)
+            return;
+        double previousDuration = EatDuration(previous);
+        double currentDuration = EatDuration(pet);
+        double previousArrival = previous.EatArrivalSeconds(previousDuration);
+        double currentArrival = pet.EatArrivalSeconds(currentDuration);
+        double elapsed = Math.Clamp(now - stageStart, 0, previousDuration);
+        // Preserve the approach or chewing phase when switching to a form with different timing.
+        double adjusted = elapsed <= previousArrival
+            ? elapsed / previousArrival * currentArrival
+            : currentArrival + (elapsed - previousArrival) / (previousDuration - previousArrival) *
+                (currentDuration - currentArrival);
+
+        // Keep the moving orb in its visible screen position and continue toward the new mouth.
+        double ratio = previousScale / scale;
+        Vector offset = (previousOrigin - origin) / scale;
+        Point center = new(Canvas.GetLeft(moving) + BatteryOrb.Diameter / 2,
+            Canvas.GetTop(moving) + BatteryOrb.Diameter / 2);
+        movingOrigin = new Point(center.X * ratio, center.Y * ratio) + offset;
+        movingStartOpacity = moving.Opacity;
+        movingStart = now;
+        stageStart = now - adjusted;
+        Position(moving, movingOrigin);
+    }
 
     private BatteryDevice[] UneatenDevices() => visible.Where(x => !eaten.Contains(x.Id)).ToArray();
 

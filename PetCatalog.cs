@@ -15,7 +15,10 @@ internal sealed class PetCatalog
     private static readonly PetRegistration[] Builtins =
     [
         new(DefaultPet, "机甲猫", "Assets/Pets/mecha", true),
-        new("fox", "机甲狐", "Assets/Pets/fox", true)
+        new("fox", "机甲狐", "Assets/Pets/fox", true),
+        new("crocodile", "机甲鳄鱼", "Assets/Pets/crocodile", true),
+        new("rabbit", "机甲兔", "Assets/Pets/rabbit", true),
+        new("panda", "机甲熊猫", "Assets/Pets/panda", true)
     ];
     private readonly Dictionary<string, (PetRegistration Registration, PetFile File)> definitions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -110,10 +113,15 @@ internal sealed class PetCatalog
                 throw new JsonException("形象字段无效或目录与 id 不匹配。");
 
             Size first = ReadSize(registration, config.Animations["idle"]?.Frames?.FirstOrDefault() ?? "");
-            if (config.Anchor.X < 0 || config.Anchor.Y < 0 ||
-                config.Anchor.X > first.Width || config.Anchor.Y > first.Height ||
-                FrameFiles(config).Any(file => ReadSize(registration, file) != first))
-                throw new JsonException("帧尺寸或锚点无效。");
+            if (!IsInsideFrame(config.Anchor, first))
+                throw new JsonException("形象锚点超出帧边界。");
+            if (config.Mouth is { } mouth && !IsInsideFrame(mouth, first))
+                throw new JsonException("进食目标点超出帧边界。");
+            if (config.EatArrivalFrame is int arrival &&
+                (arrival <= 0 || arrival >= (config.Animations["eat"]?.Frames?.Length ?? 0)))
+                throw new JsonException("进食抵达帧序号无效。");
+            if (FrameFiles(config).Any(file => ReadSize(registration, file) != first))
+                throw new JsonException("动画帧尺寸不一致。");
 
             if (!definitions.TryAdd(registration.Id, (registration, config)))
                 throw new JsonException("形象 id 已存在。");
@@ -122,6 +130,9 @@ internal sealed class PetCatalog
         catch (Exception error) when (IsAssetError(error))
         { ConfigurationStore.Log($"无法加载形象 {registration.Id}", error); }
     }
+
+    private static bool IsInsideFrame(PetPoint point, Size frame) =>
+        point.X >= 0 && point.X <= frame.Width && point.Y >= 0 && point.Y <= frame.Height;
 
     private static bool IsAssetError(Exception error) => error is IOException or JsonException or FormatException or
         NotSupportedException or ArgumentException or UnauthorizedAccessException or
@@ -230,7 +241,7 @@ internal sealed class PetCatalog
 internal sealed record PetPoint(double X, double Y);
 internal sealed record PetAnimation(string[] Frames, bool Loop, int? FrameRate = null);
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
-    Dictionary<string, PetAnimation> Animations);
+    Dictionary<string, PetAnimation> Animations, PetPoint? Mouth = null, int? EatArrivalFrame = null);
 internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds,
     Rect WalkVisibleBounds, BitmapSource TrayImage)
 {
@@ -251,6 +262,10 @@ internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSo
         var sequence = Config.Animations[animation];
         return (double)sequence.Frames.Length / PlaybackRate(sequence);
     }
+
+    public double EatArrivalSeconds(double duration) => Config.EatArrivalFrame is int frame
+        ? (double)frame / PlaybackRate(Config.Animations["eat"])
+        : duration;
 
     private int PlaybackRate(PetAnimation animation) => animation.FrameRate ?? Config.FrameRate;
 }

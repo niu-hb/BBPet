@@ -103,7 +103,7 @@ internal sealed partial class PetWindow
         if (moving is not null)
         {
             bounds.Union(PetLayout.OrbBounds(movingOrigin));
-            bounds.Union(PetLayout.OrbBounds(Mouth));
+            bounds.Union(PetLayout.OrbBounds(mouth));
         }
         if (badge.Text.Length > 0)
         {

@@ -22,7 +22,7 @@ internal sealed partial class PetWindow : Window
     private const int CriticalAlertThreshold = 5;
     private const int VisibleLimit = PetLayout.VisibleDeviceLimit;
     private static readonly Point Feet = new(212, 315);
-    private static readonly Point Mouth = new(212, 260);
+    private static readonly Point DefaultMouth = new(212, 260);
     private static readonly Brush HudSurface = new SolidColorBrush(Color.FromRgb(13, 23, 40));
     private static readonly Brush HudBorder = new SolidColorBrush(Color.FromRgb(75, 156, 186));
     private static readonly Brush HudText = new SolidColorBrush(Color.FromRgb(217, 240, 253));
@@ -56,6 +56,8 @@ internal sealed partial class PetWindow : Window
     private int alertThreshold;
     private int eatingIndex;
     private Point movingOrigin;
+    private double movingStart;
+    private double movingStartOpacity;
     private Point aggregatePosition;
     private (Point Start, bool CanClick)? press;
     private double clicksIgnoredUntil;
@@ -63,6 +65,7 @@ internal sealed partial class PetWindow : Window
     private Point origin;
     private Point? home;
     private Point? displacedFrom;
+    private Point mouth = DefaultMouth;
     private Rect normalSprite;
     private Rect rightFacingSprite;
     private Rect walkSprite;
@@ -186,7 +189,8 @@ internal sealed partial class PetWindow : Window
     {
         if (recordInteraction)
             RecordInteraction();
-        bool definitionChanged = !ReferenceEquals(pet, definition);
+        PetDefinition previousDefinition = pet;
+        bool definitionChanged = !ReferenceEquals(previousDefinition, definition);
         bool startTransformation = IsVisible &&
             !string.Equals(pet.Config.Id, definition.Config.Id, StringComparison.OrdinalIgnoreCase);
         if (startTransformation)
@@ -203,6 +207,9 @@ internal sealed partial class PetWindow : Window
         var frame = pet.Frame("idle", 0);
         double factor = BodyHeight * pet.Config.ScaleBase / frame.PixelHeight;
         Point imageOrigin = Feet - pet.Offset(frame, BodyHeight * pet.Config.ScaleBase);
+        mouth = pet.Config.Mouth is { } point
+            ? imageOrigin + new Vector(point.X, point.Y) * factor
+            : DefaultMouth;
         normalSprite = new Rect(imageOrigin + (Vector)pet.VisibleBounds.TopLeft * factor,
             new Size(pet.VisibleBounds.Width * factor, pet.VisibleBounds.Height * factor));
         rightFacingSprite = MirrorSprite(normalSprite);
@@ -223,12 +230,18 @@ internal sealed partial class PetWindow : Window
             else
                 origin = PetLayout.ClampPet(origin, Sprite, scale, NearestMonitor(origin));
         }
+        if (definitionChanged && stage is Stage.Idle or Stage.Expanded)
+            poseStart = Now;
         if (pose == Pose.Walking && (definitionChanged || scale != previousScale))
         {
+            if (definitionChanged)
+                walkAnimationSeconds = 0;
             walkSpeed = 0;
             lastWalkFrame = Now;
             ChooseWalkTarget();
         }
+        if (definitionChanged || previousOrigin != origin || previousScale != scale)
+            RebaseBite(previousDefinition, previousOrigin, previousScale, Now);
         RebasePreviousAppearance(previousOrigin, previousScale);
         clock.Reset(config.FrameRate, Now);
         RenderPet(Now);
@@ -421,7 +434,8 @@ internal sealed partial class PetWindow : Window
 
     private void BeginBite(double start)
     {
-        stageStart = start;
+        stageStart = movingStart = start;
+        movingStartOpacity = 1;
         var current = meal[eatingIndex];
         if (orbs.Remove(current.Id, out var item))
         {
@@ -435,6 +449,7 @@ internal sealed partial class PetWindow : Window
             UpdateAggregate(meal.Count - eatingIndex - 1);
             Attach(moving, movingOrigin);
         }
+        moving.IsHitTestVisible = false;
         Panel.SetZIndex(moving, 3);
         UpdateLabels(start);
         UpdateViewport();
@@ -486,7 +501,7 @@ internal sealed partial class PetWindow : Window
         if (stage == Stage.Burping && now - stageStart >= BurpSeconds)
             EndMeal(now);
 
-        double duration = Math.Max(MinimumEatSeconds, pet.Duration("eat"));
+        double duration = EatDuration(pet);
         while (stage == Stage.Eating && now - stageStart >= duration)
         {
             scene.Children.Remove(moving);
@@ -495,9 +510,10 @@ internal sealed partial class PetWindow : Window
         }
         if (moving is not null)
         {
-            double progress = Math.Clamp((now - stageStart) / duration, 0, 1);
-            Position(moving, movingOrigin + (Mouth - movingOrigin) * progress);
-            moving.Opacity = 1 - progress;
+            double remaining = stageStart + pet.EatArrivalSeconds(duration) - movingStart;
+            double progress = remaining > 0 ? Math.Clamp((now - movingStart) / remaining, 0, 1) : 1;
+            Position(moving, movingOrigin + (mouth - movingOrigin) * progress);
+            moving.Opacity = movingStartOpacity * (1 - progress);
         }
     }
 
@@ -514,11 +530,11 @@ internal sealed partial class PetWindow : Window
             _ when bluetooth == BluetoothState.RadioOff => "look",
             _ => "idle"
         };
-        double animationTime = pose switch
+        double animationTime = stage is Stage.Eating or Stage.Burping ? now - stageStart : pose switch
         {
             Pose.Walking => walkAnimationSeconds,
             Pose.Lying => now - poseStart,
-            _ => now - stageStart
+            _ => now - Math.Max(stageStart, poseStart)
         };
         var frame = pet.Frame(clip, animationTime);
         if (ReferenceEquals(image.Source, frame))
