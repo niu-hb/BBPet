@@ -18,7 +18,8 @@ internal sealed class PetCatalog
         new("fox", "机甲狐", "Assets/Pets/fox", true),
         new("crocodile", "机甲鳄鱼", "Assets/Pets/crocodile", true),
         new("rabbit", "机甲兔", "Assets/Pets/rabbit", true),
-        new("panda", "机甲熊猫", "Assets/Pets/panda", true)
+        new("panda", "机甲熊猫", "Assets/Pets/panda", true),
+        new("tiger", "机甲虎", "Assets/Pets/tiger", true)
     ];
     private readonly Dictionary<string, (PetRegistration Registration, PetFile File)> definitions =
         new(StringComparer.OrdinalIgnoreCase);

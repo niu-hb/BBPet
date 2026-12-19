@@ -5,7 +5,7 @@
   "anchor": { "x": 96, "y": 179 },
   "mouth": { "x": 70, "y": 91 },
   "eatArrivalFrame": 4,
-  "scaleBase": 1,
+  "scaleBase": 1.15,
   "animations": {
     "idle": {
       "loop": true,
