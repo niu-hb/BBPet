@@ -169,7 +169,7 @@ internal sealed partial class PetWindow : Window
                 menu.IsOpen = false;
         }
         else if (config.Window.Hidden && pose == Pose.Walking)
-            SetPose(Pose.Sitting);
+            EndHiddenWalk();
     }
 
     public void ApplySettings(PetDefinition definition, bool recordInteraction = true)
@@ -247,9 +247,7 @@ internal sealed partial class PetWindow : Window
         RenderPet(Now);
         UpdateTransformationBounds();
         UpdateDevices(allDevices, bluetooth);
-        if (IsExpanded)
-            BuildOrbits();
-        UpdateViewport();
+        ArrangeOrbits();
         if (startTransformation)
             transformationStart = Now;
     }
@@ -358,6 +356,35 @@ internal sealed partial class PetWindow : Window
         UpdateViewport();
         if (reopen && aggregate is not null)
             ShowOverflow();
+    }
+
+    // Call after the pet's outline or position changed.
+    private void ArrangeOrbits()
+    {
+        if (IsExpanded)
+            BuildOrbits();
+        else if (stage == Stage.Eating)
+            RepositionOrbits();
+        UpdateViewport();
+    }
+
+    // The meal holds references to its orbs, so move them instead of building new ones.
+    private void RepositionOrbits()
+    {
+        int total = Math.Min(visible.Length, VisibleLimit + 1);
+        var positions = PetLayout.DevicePositions(Sprite, ScreenInScene, total);
+        for (int i = 0; i < Math.Min(visible.Length, VisibleLimit); i++)
+        {
+            if (!orbs.TryGetValue(visible[i].Id, out var item))
+                continue;
+            orbs[visible[i].Id] = (item.Orb, positions[i]);
+            Position(item.Orb, positions[i]);
+        }
+        if (total <= VisibleLimit)
+            return;
+        aggregatePosition = positions[VisibleLimit];
+        if (aggregate is not null)
+            Position(aggregate, aggregatePosition);
     }
 
     private void UpdateAggregate(int remaining)
@@ -610,7 +637,7 @@ internal sealed partial class PetWindow : Window
                 UpdateViewport();
             }
             if (pose == Pose.Walking && !fullscreenSuppressed)
-                SetPose(Pose.Sitting);
+                EndHiddenWalk();
             return;
         }
         if (subscribed)

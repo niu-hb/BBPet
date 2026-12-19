@@ -42,10 +42,7 @@ internal sealed partial class PetWindow
             walkSpeed = 0;
             ChooseWalkTarget();
         }
-        if (IsExpanded)
-            BuildOrbits();
-        else
-            UpdateViewport();
+        ArrangeOrbits();
     }
 
     private void MoveOnScreen(Point desired)
@@ -200,10 +197,7 @@ internal sealed partial class PetWindow
             return;
         dragging = false;
         RecordInteraction();
-        if (IsExpanded)
-            BuildOrbits();
-        else
-            UpdateViewport();
+        ArrangeOrbits();
         config.Window = config.Window with { X = origin.X, Y = origin.Y };
         save();
     }

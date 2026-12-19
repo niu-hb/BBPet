@@ -77,6 +77,9 @@ internal sealed partial class PetWindow
         returningHome = true;
         displacedFrom = null;
         walkTarget = HomeOrigin();
+        // Save the destination now. Quitting on the way must not bring back the old position.
+        config.Window = config.Window with { X = null, Y = null };
+        save();
         lastWalkFrame = Now;
         SetPose(Pose.Walking);
         if (!returningHome)
@@ -199,7 +202,14 @@ internal sealed partial class PetWindow
         home = origin;
         displacedFrom = null;
         SetPose(Pose.Sitting);
-        config.Window = config.Window with { X = null, Y = null };
-        save();
+    }
+
+    // Nothing advances a walk while the pet is hidden, so finish the way home at once.
+    private void EndHiddenWalk()
+    {
+        if (returningHome)
+            FinishReturnHome();
+        else
+            SetPose(Pose.Sitting);
     }
 }
