@@ -51,23 +51,44 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="8,3" SnapsToDevicePixels="True">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="24" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="15" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="RowIcon" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                                       Foreground="#79D8F3" VerticalAlignment="Center" />
-                            <ContentPresenter x:Name="Caption" Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"
-                                              VerticalAlignment="Center" />
-                            <TextBlock x:Name="Checkmark" Grid.Column="2" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
-                                       Foreground="#79D8F3" Visibility="Collapsed" VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="8,3" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="15" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="RowIcon" Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           Foreground="#79D8F3" VerticalAlignment="Center" />
+                                <ContentPresenter x:Name="Caption" Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"
+                                                  VerticalAlignment="Center" />
+                                <TextBlock x:Name="Checkmark" Grid.Column="2" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                                           Foreground="#79D8F3" Visibility="Collapsed" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SubmenuArrow" Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets"
+                                           Foreground="#79D8F3" Visibility="Collapsed" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border Background="#101C30" BorderBrush="#3F7795" BorderThickness="1,2,1,1"
+                                    CornerRadius="6" Padding="4" MinWidth="160" MaxWidth="280">
+                                <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="True">
+                            <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="#22405D" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Row" Property="Background" Value="#22405D" />
                         </Trigger>

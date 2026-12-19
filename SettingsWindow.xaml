@@ -256,6 +256,26 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Text="自动切换形象" Style="{StaticResource Heading}" />
+                                <CheckBox x:Name="RotationEnabled" Content="启用周期性自动切换" />
+                                <Label Target="{Binding ElementName=RotationInterval}" Content="切换间隔（秒）" Padding="0" Margin="0,8,0,0" />
+                                <TextBox x:Name="RotationInterval" />
+                                <TextBlock Text="勾选参与循环的形象，按列表从上到下切换。至少两个已勾选形象可用时才会自动切换。" Style="{StaticResource HelpBody}" Margin="0,4,0,6" />
+                                <ListBox x:Name="RotationOrder" MinHeight="54" MaxHeight="168" AutomationProperties.Name="形象循环顺序">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" Click="SelectRotationChoice" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <Button Content="上移" Click="MovePetUp" />
+                                    <Button Content="下移" Click="MovePetDown" Margin="8,0,0,0" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                                 <TextBlock Text="动画" Style="{StaticResource Heading}" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -362,6 +382,12 @@
                                     <ComboBox x:Name="HomeKey" Margin="0,4,0,0" AutomationProperties.Name="回到右下角按键" />
                                 </UniformGrid>
                                 <TextBlock x:Name="HomeKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                <Label Content="切换形象" Target="{Binding ElementName=SwitchPetKey}" Padding="0" />
+                                <UniformGrid Columns="2">
+                                    <ComboBox x:Name="SwitchPetModifiers" Margin="0,4,8,0" AutomationProperties.Name="切换形象修饰键" />
+                                    <ComboBox x:Name="SwitchPetKey" Margin="0,4,0,0" AutomationProperties.Name="切换形象按键" />
+                                </UniformGrid>
+                                <TextBlock x:Name="SwitchPetKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
                                 <WrapPanel>
                                     <Button Content="恢复默认快捷键" Click="ResetShortcuts" />
                                     <Button Content="重试注册" Margin="8,0,0,0" Click="RetryShortcuts" />
@@ -420,7 +446,7 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="散步快捷键" Style="{StaticResource Heading}" />
+                                <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="在「快捷键与全屏」中可以修改、禁用或恢复默认。也可通过宠物或托盘右键菜单操作。"
                                            Style="{StaticResource HelpBody}" />

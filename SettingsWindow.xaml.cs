@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
     private BatteryDevice? dragDevice;
     private Point dragStart;
     private bool selecting;
+    private bool updatingPetChoices;
     private string? unavailablePet;
     private FileSystemWatcher? petWatcher;
     private CancellationTokenSource? rescan;
@@ -48,7 +49,13 @@ public partial class SettingsWindow : Window
         CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。";
         if (App.IsDebugBuild)
             StartupTab.Visibility = Visibility.Collapsed;
+        Pet.SelectionChanged += (_, _) =>
+        {
+            if (!updatingPetChoices)
+                unavailablePet = null;
+        };
         LoadPets(config.CurrentPet);
+        InitializeRotation();
         Fill(Scale, config.Window.ScaleLevel, (ScaleLevel.Small, "小"), (ScaleLevel.Medium, "中"), (ScaleLevel.Large, "大"));
         Fill(Scope, config.Visibility.ConnectionScope, (ConnectionScope.AllPaired, "全部已配对设备"),
             (ConnectionScope.ConnectedOnly, "仅已连接"));
@@ -92,15 +99,25 @@ public partial class SettingsWindow : Window
 
     private void LoadPets(string selection)
     {
-        Pet.ItemsSource = catalog.Available;
-        Pet.SelectedValue = selection;
-        if (Pet.SelectedIndex >= 0)
+        updatingPetChoices = true;
+        try
         {
-            unavailablePet = null;
-            return;
+            if (Pet.ItemsSource is not IEnumerable<PetRegistration> previous || !previous.SequenceEqual(catalog.Available))
+                Pet.ItemsSource = catalog.Available;
+            Pet.SelectedValue = catalog.Available.FirstOrDefault(x =>
+                string.Equals(x.Id, selection, StringComparison.OrdinalIgnoreCase))?.Id ?? selection;
+            if (Pet.SelectedIndex >= 0)
+            {
+                unavailablePet = null;
+                return;
+            }
+            unavailablePet = selection;
+            Pet.SelectedValue = PetCatalog.DefaultPet;
         }
-        unavailablePet = selection;
-        Pet.SelectedValue = PetCatalog.DefaultPet;
+        finally
+        {
+            updatingPetChoices = false;
+        }
     }
 
     private void OpenPets(object sender, RoutedEventArgs e)
@@ -124,11 +141,27 @@ public partial class SettingsWindow : Window
     private void RescanPets()
     {
         // Files being copied or edited can make a pet briefly unavailable. Select it again once it loads.
-        string selected = (string)Pet.SelectedValue;
-        if (selected == PetCatalog.DefaultPet && unavailablePet is not null)
-            selected = unavailablePet;
+        string selected = SelectedPetId();
         catalog.Refresh();
-        LoadPets(selected);
+        RefreshPetChoices(selected);
+    }
+
+    private string SelectedPetId()
+    {
+        string selected = Pet.SelectedValue as string ?? config.CurrentPet;
+        return selected == PetCatalog.DefaultPet && unavailablePet is not null ? unavailablePet : selected;
+    }
+
+    private void RefreshPetChoices(string selection)
+    {
+        if (Pet.ItemsSource is IEnumerable<PetRegistration> previous && previous.SequenceEqual(catalog.Available))
+        {
+            if (!string.Equals(SelectedPetId(), selection, StringComparison.OrdinalIgnoreCase))
+                LoadPets(selection);
+            return;
+        }
+        LoadPets(selection);
+        RefreshRotationChoices();
     }
 
     private void StartWatchingPets()
@@ -301,7 +334,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (ReadLowBattery() is not { } lowBattery)
+        if (ReadLowBattery() is not { } lowBattery || ReadRotation() is not { } rotation)
             return;
 
         int selectedRate = (int)Rate.SelectedValue;
@@ -309,6 +342,7 @@ public partial class SettingsWindow : Window
         {
             Version = config.Version,
             CurrentPet = (string)Pet.SelectedValue,
+            PetRotation = rotation,
             Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue),
             Polling = new(expanded, active, idle),
             FrameRate = selectedRate == Adaptive
@@ -343,6 +377,7 @@ public partial class SettingsWindow : Window
     private void ApplySavedSettings(Configuration draft)
     {
         config.CurrentPet = draft.CurrentPet;
+        config.PetRotation = draft.PetRotation;
         config.Visibility = draft.Visibility;
         config.Polling = draft.Polling;
         config.FrameRate = draft.FrameRate;
@@ -359,6 +394,12 @@ public partial class SettingsWindow : Window
             config.Devices.Aliases.Add(entry.Key, entry.Value);
         config.Devices.MutedAlerts.Clear();
         config.Devices.MutedAlerts.UnionWith(draft.Devices.MutedAlerts);
+    }
+
+    internal void UpdatePetSelection(string previous)
+    {
+        string selection = SelectedPetId();
+        RefreshPetChoices(string.Equals(selection, previous, StringComparison.OrdinalIgnoreCase) ? config.CurrentPet : selection);
     }
 
     internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;

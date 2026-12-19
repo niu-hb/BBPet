@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace BBPet;
 
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
     private const string RestartArgument = "--recovered";
     private static readonly TimeSpan RecoveryHandoverTimeout = TimeSpan.FromSeconds(10);
@@ -37,6 +37,7 @@ internal sealed class App : Application
     private bool exiting;
     private bool fullscreenSuppressed;
     private DispatcherTimer? fullscreenTimer;
+    private DispatcherTimer? petRotationTimer;
     private static int recovering;
     private ResourceDictionary? menuStyles;
 
@@ -114,6 +115,8 @@ internal sealed class App : Application
         monitor = new(config, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
         pet = new(config, definition, Save, monitor.RequestRefresh);
+        petRotationTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+        petRotationTimer.Tick += (_, _) => RotatePet();
         pet.Closing += (_, e) =>
         {
             if (exiting || IsDebugBuild)
@@ -158,7 +161,8 @@ internal sealed class App : Application
         ConfigureFullscreen();
         if (!fullscreenSuppressed && (!config.Window.Hidden || tray?.IsRegistered != true) && !pet.IsVisible)
             pet.Show();
-        hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome);
+        hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome, SwitchPet);
+        ConfigureRotation();
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -187,6 +191,7 @@ internal sealed class App : Application
         activationWait?.Unregister(null);
         monitor?.Dispose();
         fullscreenTimer?.Stop();
+        petRotationTimer?.Stop();
         hotkeys?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
@@ -219,6 +224,8 @@ internal sealed class App : Application
         Add("开始散步", "\uE805", StartWalk);
         Add("原地卧趴", "\uE769", pet.StopWalk);
         Add("回右下角", "\uE80F", ReturnHome);
+        var appearances = Add("切换形象", "\uE895", null);
+        appearanceMenus.Add(appearances);
         menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("立即刷新", "\uE72C", monitor.RequestRefresh);
         Add("设置", "\uE713", ShowSettings);
@@ -240,19 +247,21 @@ internal sealed class App : Application
             }
             if (autoStart is not null)
                 autoStart.IsChecked = config.AutoStart;
+            PopulateAppearanceMenu(appearances);
         };
 
-        MenuItem Add(string label, string glyph, Action action)
+        MenuItem Add(string label, string glyph, Action? action)
         {
             var item = new MenuItem
             {
                 Header = label, Tag = glyph, Style = (Style)MenuStyles["PetMenuItem"]
             };
-            item.Click += (_, _) =>
-            {
-                pet.RecordInteraction();
-                action();
-            };
+            if (action is not null)
+                item.Click += (_, _) =>
+                {
+                    pet.RecordInteraction();
+                    action();
+                };
             menu.Items.Add(item);
             return item;
         }
@@ -389,14 +398,10 @@ internal sealed class App : Application
             }, () =>
             {
                 PetDefinition definition = catalog.GetCurrent(config);
-                pet.ApplySettings(definition);
+                ApplyPetAppearance(definition);
                 pet.RefreshAlertPreferences();
                 ConfigureFullscreen();
-                if (tray is not null)
-                {
-                    using var icon = PetTrayIcon.Create(definition.TrayImage);
-                    tray.UpdateIcon(icon);
-                }
+                ConfigureRotation();
                 monitor.RefreshView();
                 monitor.RequestRefresh();
             });

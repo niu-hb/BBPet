@@ -11,6 +11,26 @@ internal enum ScaleLevel { Small, Medium, Large }
 internal enum BatteryNotificationMode { WhenPetHidden, Always, Off }
 
 internal sealed record PetRegistration(string Id, string Name, string Path, bool Builtin);
+internal sealed record PetRotationEntry(string Id, bool Enabled);
+internal sealed record PetRotationSettings
+{
+    public const int MinimumSeconds = 5;
+    public const int MaximumSeconds = 86400;
+    public const int DefaultIntervalSeconds = 300;
+    public bool Enabled { get; init; }
+    public int IntervalSeconds { get; init; } = DefaultIntervalSeconds;
+    public PetRotationEntry[] Entries { get; init; } = [];
+    public string[] AvailableParticipants(IEnumerable<PetRegistration> available)
+    {
+        var ids = available.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Entries.Where(x => x.Enabled && ids.Contains(x.Id)).Select(x => x.Id).ToArray();
+    }
+
+    public bool IsValid() => IntervalSeconds is >= MinimumSeconds and <= MaximumSeconds &&
+        Entries is not null && Entries.All(x => x is not null && !string.IsNullOrWhiteSpace(x.Id)) &&
+        Entries.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == Entries.Length &&
+        (!Enabled || Entries.Count(x => x.Enabled) >= 2);
+}
 internal sealed record VisibilitySettings(ConnectionScope ConnectionScope = ConnectionScope.AllPaired,
     UnknownHandling UnknownHandling = UnknownHandling.ShowAsUnknown);
 internal sealed record PollingSettings(int ExpandedIntervalSec = 10, int ActiveIntervalSec = 60, int IdleIntervalSec = 180)
@@ -61,6 +81,7 @@ internal sealed class Configuration
 {
     public int Version { get; init; } = 1;
     public string CurrentPet { get; set; } = PetCatalog.DefaultPet;
+    public PetRotationSettings PetRotation { get; set; } = new();
     public VisibilitySettings Visibility { get; set; } = new();
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
@@ -74,7 +95,7 @@ internal sealed class Configuration
     public void Validate()
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
-            Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
+            PetRotation?.IsValid() != true || Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
             Window is null || Window.IdleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||

@@ -19,6 +19,7 @@ internal sealed class PetCatalog
     ];
     private readonly Dictionary<string, (PetRegistration Registration, PetFile File)> definitions =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PetDefinition> builtinCache = new(StringComparer.OrdinalIgnoreCase);
     private PetDefinition? loaded;
     public static readonly string CustomRoot = Path.Combine(ConfigurationStore.Root, "pets");
     public IReadOnlyList<PetRegistration> Available { get; private set; } = [];
@@ -27,10 +28,17 @@ internal sealed class PetCatalog
     {
         if (!Builtins.Any(x => x.Id == loaded?.Config.Id))
             loaded = null;
-        definitions.Clear();
+        foreach (string id in definitions.Where(x => !x.Value.Registration.Builtin).Select(x => x.Key).ToArray())
+            definitions.Remove(id);
         var available = new List<PetRegistration>();
         foreach (var pet in Builtins)
-            Register(pet, available);
+        {
+            // Embedded assets are immutable; automatic rotation only needs to rescan custom files.
+            if (definitions.TryGetValue(pet.Id, out var entry))
+                available.Add(pet with { Name = entry.File.Name });
+            else
+                Register(pet, available);
+        }
         try
         {
             Directory.CreateDirectory(CustomRoot);
@@ -51,13 +59,42 @@ internal sealed class PetCatalog
             ConfigurationStore.Log($"形象 {config.CurrentPet} 无法加载，使用机甲猫");
             config.CurrentPet = DefaultPet;
         }
-        try { return loaded = LoadDefinition(definitions[config.CurrentPet]); }
+        try { return loaded = GetDefinition(definitions[config.CurrentPet]); }
         catch (Exception error) when (config.CurrentPet != DefaultPet && IsAssetError(error))
         {
             ConfigurationStore.Log($"形象 {config.CurrentPet} 的帧解码失败，使用机甲猫", error);
             config.CurrentPet = DefaultPet;
-            return loaded = LoadDefinition(definitions[DefaultPet]);
+            return loaded = GetDefinition(definitions[DefaultPet]);
         }
+    }
+
+    public bool TryGet(string id, out PetDefinition? definition)
+    {
+        definition = null;
+        if (!definitions.TryGetValue(id, out var entry))
+            return false;
+        try
+        {
+            definition = loaded = GetDefinition(entry);
+            return true;
+        }
+        catch (Exception error) when (IsAssetError(error))
+        {
+            ConfigurationStore.Log($"形象 {id} 的帧解码失败", error);
+            return false;
+        }
+    }
+
+    private PetDefinition GetDefinition((PetRegistration Registration, PetFile File) entry)
+    {
+        if (!entry.Registration.Builtin)
+            return LoadDefinition(entry);
+        if (!builtinCache.TryGetValue(entry.Registration.Id, out var definition))
+        {
+            definition = LoadDefinition(entry);
+            builtinCache.Add(entry.Registration.Id, definition);
+        }
+        return definition;
     }
 
     private void Register(PetRegistration registration, List<PetRegistration> available)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -12,8 +13,10 @@ internal sealed class BatteryOrb : FrameworkElement
     private const double RingThickness = 2.6;
     private const int HighLevel = 60;
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
-    private static readonly Typeface Type = new(new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI"), FontStyles.Normal,
+    private static Typeface captionTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface FallbackTypeface = new(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal,
+        FontWeights.Normal, FontStretches.Normal);
     private static readonly Brush Background = Brush("#0B1527");
     private static readonly Brush Track = Brush("#34516D");
     private static readonly Brush High = Brush("#5DECC2");
@@ -118,9 +121,23 @@ internal sealed class BatteryOrb : FrameworkElement
 
     private void DrawCaption(DrawingContext dc, string text, double size, double centerY)
     {
-        var caption = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            Type, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        dc.DrawText(caption, new Point(Center.X - caption.Width / 2, centerY - caption.Height / 2));
+        try
+        {
+            Draw(captionTypeface);
+        }
+        catch (FileNotFoundException error) when (!ReferenceEquals(captionTypeface, FallbackTypeface))
+        {
+            ConfigurationStore.Log("电量球字体文件不可用，改用备用字体", error);
+            captionTypeface = FallbackTypeface;
+            Draw(captionTypeface);
+        }
+
+        void Draw(Typeface typeface)
+        {
+            var caption = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                typeface, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            dc.DrawText(caption, new Point(Center.X - caption.Width / 2, centerY - caption.Height / 2));
+        }
     }
 
     private void DrawArc(DrawingContext dc, int percent, double opacity)

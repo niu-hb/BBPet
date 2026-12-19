@@ -11,7 +11,7 @@ public partial class SettingsWindow
     private void InitializeShortcuts()
     {
         ShowShortcutChoices(config.Hotkeys);
-        foreach (var combo in new[] { StartModifiers, StartKey, StopModifiers, StopKey, HomeModifiers, HomeKey })
+        foreach (var combo in new[] { StartModifiers, StartKey, StopModifiers, StopKey, HomeModifiers, HomeKey, SwitchPetModifiers, SwitchPetKey })
             combo.SelectionChanged += (_, _) => UpdateShortcutStatus();
         UpdateShortcutHelp();
     }
@@ -27,6 +27,7 @@ public partial class SettingsWindow
         BindChoices(StartModifiers, StartKey, shortcuts.Start);
         BindChoices(StopModifiers, StopKey, shortcuts.Stop);
         BindChoices(HomeModifiers, HomeKey, shortcuts.Home);
+        BindChoices(SwitchPetModifiers, SwitchPetKey, shortcuts.SwitchPet);
         UpdateShortcutStatus();
     }
 
@@ -39,7 +40,8 @@ public partial class SettingsWindow
     }
 
     private HotkeySettings ReadShortcuts() =>
-        new(Read(StartModifiers, StartKey), Read(StopModifiers, StopKey), Read(HomeModifiers, HomeKey));
+        new(Read(StartModifiers, StartKey), Read(StopModifiers, StopKey), Read(HomeModifiers, HomeKey),
+            Read(SwitchPetModifiers, SwitchPetKey));
 
     private static HotkeyBinding? Read(ComboBox modifiers, ComboBox key) =>
         key.SelectedValue is Key value && value != Key.None && modifiers.SelectedValue is ShortcutModifiers flags
@@ -51,6 +53,7 @@ public partial class SettingsWindow
         Update(StartModifiers, StartKeyStatus, draft.Start, config.Hotkeys.Start);
         Update(StopModifiers, StopKeyStatus, draft.Stop, config.Hotkeys.Stop);
         Update(HomeModifiers, HomeKeyStatus, draft.Home, config.Hotkeys.Home);
+        Update(SwitchPetModifiers, SwitchPetKeyStatus, draft.SwitchPet, config.Hotkeys.SwitchPet);
 
         void Update(ComboBox modifiers, TextBlock status, HotkeyBinding? binding, HotkeyBinding? saved)
         {
@@ -64,7 +67,7 @@ public partial class SettingsWindow
     {
         var saved = config.Hotkeys;
         ShortcutHelp.Text = $"{HelpLabel(saved.Start)}　开始散步\n{HelpLabel(saved.Stop)}　原地卧趴\n" +
-            $"{HelpLabel(saved.Home)}　走回主屏幕右下角";
+            $"{HelpLabel(saved.Home)}　走回主屏幕右下角\n{HelpLabel(saved.SwitchPet)}　切换形象";
     }
 
     private string HelpLabel(HotkeyBinding? saved) => saved is null ? "已禁用" :
@@ -87,7 +90,7 @@ public partial class SettingsWindow
         if (!draft.Hotkeys.IsValid())
         {
             ShortcutsTab.IsSelected = true;
-            ErrorMessage.Text = "三个动作不能使用重复的快捷键。";
+            ErrorMessage.Text = "不同动作不能使用重复的快捷键。";
             return false;
         }
 

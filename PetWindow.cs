@@ -76,6 +76,9 @@ internal sealed partial class PetWindow : Window
     private double scale;
     private bool dragging;
     private bool subscribed;
+    private bool rendering;
+    private bool applyingSettings;
+    private bool updatingViewport;
     private bool placed;
     private bool fullscreenSuppressed;
     private double lastInteraction;
@@ -110,6 +113,7 @@ internal sealed partial class PetWindow : Window
             IsHitTestVisible = false, Visibility = Visibility.Collapsed
         };
         scene.Children.Add(image);
+        InitializeTransformation();
         scene.Children.Add(bubble);
         scene.Children.Add(badge);
         Panel.SetZIndex(bubble, 4);
@@ -131,6 +135,7 @@ internal sealed partial class PetWindow : Window
     }
 
     public bool IsExpanded => stage == Stage.Expanded;
+    public bool IsBeingDragged => press is not null;
 
     public void RecordInteraction() => lastInteraction = Now;
 
@@ -151,6 +156,11 @@ internal sealed partial class PetWindow : Window
         fullscreenSuppressed = suppressed;
         if (suppressed)
         {
+            if (transformationActive)
+            {
+                EndTransformation();
+                UpdateViewport();
+            }
             overflow.IsOpen = false;
             if (ContextMenu is { } menu)
                 menu.IsOpen = false;
@@ -159,11 +169,32 @@ internal sealed partial class PetWindow : Window
             SetPose(Pose.Sitting);
     }
 
-    public void ApplySettings(PetDefinition definition)
+    public void ApplySettings(PetDefinition definition, bool recordInteraction = true)
     {
-        RecordInteraction();
-        bool petChanged = !ReferenceEquals(pet, definition);
+        applyingSettings = true;
+        try
+        {
+            ApplyAppearance(definition, recordInteraction);
+        }
+        finally
+        {
+            applyingSettings = false;
+        }
+    }
+
+    private void ApplyAppearance(PetDefinition definition, bool recordInteraction)
+    {
+        if (recordInteraction)
+            RecordInteraction();
+        bool definitionChanged = !ReferenceEquals(pet, definition);
+        bool startTransformation = IsVisible &&
+            !string.Equals(pet.Config.Id, definition.Config.Id, StringComparison.OrdinalIgnoreCase);
+        if (startTransformation)
+            BeginTransformation();
+        else if (!IsVisible)
+            EndTransformation();
         double previousScale = scale;
+        Point previousOrigin = origin;
         pet = definition;
         scale = config.Window.ScaleLevel switch { ScaleLevel.Small => SmallScale, ScaleLevel.Large => LargeScale, _ => 1 };
         var work = SystemParameters.WorkArea;
@@ -190,19 +221,24 @@ internal sealed partial class PetWindow : Window
                 MoveOnScreen(origin);
             }
             else
-                origin = PetLayout.ClampPet(origin, Sprite, scale, Desktop);
+                origin = PetLayout.ClampPet(origin, Sprite, scale, NearestMonitor(origin));
         }
-        if (pose == Pose.Walking && (petChanged || scale != previousScale))
+        if (pose == Pose.Walking && (definitionChanged || scale != previousScale))
         {
             walkSpeed = 0;
+            lastWalkFrame = Now;
             ChooseWalkTarget();
         }
+        RebasePreviousAppearance(previousOrigin, previousScale);
         clock.Reset(config.FrameRate, Now);
         RenderPet(Now);
+        UpdateTransformationBounds();
         UpdateDevices(allDevices, bluetooth);
         if (IsExpanded)
             BuildOrbits();
         UpdateViewport();
+        if (startTransformation)
+            transformationStart = Now;
     }
 
     private double Now => time.Elapsed.TotalSeconds;
@@ -406,6 +442,21 @@ internal sealed partial class PetWindow : Window
 
     private void Render(object? sender, EventArgs e)
     {
+        if (rendering || applyingSettings || updatingViewport)
+            return;
+        rendering = true;
+        try
+        {
+            RenderFrame(e);
+        }
+        finally
+        {
+            rendering = false;
+        }
+    }
+
+    private void RenderFrame(EventArgs e)
+    {
         if (e is RenderingEventArgs frame)
         {
             if (frame.RenderingTime == lastRendering)
@@ -414,12 +465,16 @@ internal sealed partial class PetWindow : Window
         }
         double now = Now;
         if (!clock.ShouldRender(now))
+        {
+            TickTransformation(now);
             return;
+        }
         AdvanceAnimation(now);
         RestWhenIdle(now);
         if (pose == Pose.Walking)
             AdvanceWalk(now);
         RenderPet(now);
+        TickTransformation(now);
         foreach (var (orb, _) in orbs.Values)
             orb.Tick(now);
         if (alertText is not null || alerts.Count != 0 || stage == Stage.Burping)
@@ -533,6 +588,11 @@ internal sealed partial class PetWindow : Window
         if (!IsVisible)
         {
             UnsubscribeRendering();
+            if (transformationActive)
+            {
+                EndTransformation();
+                UpdateViewport();
+            }
             if (pose == Pose.Walking && !fullscreenSuppressed)
                 SetPose(Pose.Sitting);
             return;

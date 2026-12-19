@@ -16,14 +16,16 @@ internal sealed class PetHotkeys : IDisposable
     private readonly Action start;
     private readonly Action stop;
     private readonly Action home;
+    private readonly Action switchPet;
     private readonly Dictionary<HotkeyBinding, int> registrations = [];
     private readonly Dictionary<int, Action> actions = [];
 
-    public PetHotkeys(HotkeySettings settings, Action start, Action stop, Action home)
+    public PetHotkeys(HotkeySettings settings, Action start, Action stop, Action home, Action switchPet)
     {
         this.start = start;
         this.stop = stop;
         this.home = home;
+        this.switchPet = switchPet;
         source = new HwndSource(new HwndSourceParameters("BBPet shortcuts") { ParentWindow = MessageOnlyWindow });
         source.AddHook(HandleMessage);
         RegisterPending(settings, registrations);
@@ -91,6 +93,7 @@ internal sealed class PetHotkeys : IDisposable
         Bind(settings.Start, start);
         Bind(settings.Stop, stop);
         Bind(settings.Home, home);
+        Bind(settings.SwitchPet, switchPet);
 
         void Bind(HotkeyBinding? binding, Action action)
         {

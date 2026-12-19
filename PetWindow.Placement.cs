@@ -80,6 +80,21 @@ internal sealed partial class PetWindow
 
     private void UpdateViewport()
     {
+        if (updatingViewport)
+            return;
+        updatingViewport = true;
+        try
+        {
+            LayoutViewport();
+        }
+        finally
+        {
+            updatingViewport = false;
+        }
+    }
+
+    private void LayoutViewport()
+    {
         Rect bounds = Sprite;
         foreach (var (_, position) in orbs.Values)
             bounds.Union(PetLayout.OrbBounds(position));
@@ -108,6 +123,8 @@ internal sealed partial class PetWindow
             PlaceElement(bubble, label);
             bounds.Union(new Rect(label, bubble.DesiredSize));
         }
+        if (transformationActive)
+            bounds.Union(transformationBounds);
         bounds.Inflate(PetLayout.Padding, PetLayout.Padding);
         windowBounds = bounds;
         Canvas.SetLeft(scene, -bounds.Left * scale);

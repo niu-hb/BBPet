@@ -41,13 +41,13 @@ internal sealed record HotkeyBinding(ShortcutModifiers Modifiers, Key Key)
         ? (key - Key.D0).ToString() : key.ToString();
 }
 
-internal sealed record HotkeySettings(HotkeyBinding? Start, HotkeyBinding? Stop, HotkeyBinding? Home)
+internal sealed record HotkeySettings(HotkeyBinding? Start, HotkeyBinding? Stop, HotkeyBinding? Home, HotkeyBinding? SwitchPet = null)
 {
     private const ShortcutModifiers DefaultModifiers = ShortcutModifiers.Control | ShortcutModifiers.Alt;
     public static readonly HotkeySettings Default = new(new(DefaultModifiers, Key.W),
-        new(DefaultModifiers, Key.S), new(DefaultModifiers, Key.H));
+        new(DefaultModifiers, Key.S), new(DefaultModifiers, Key.H), new(DefaultModifiers, Key.P));
 
     public bool IsValid() => Bindings().All(x => x.IsValid()) && Bindings().Distinct().Count() == Bindings().Count();
 
-    public IEnumerable<HotkeyBinding> Bindings() => new[] { Start, Stop, Home }.OfType<HotkeyBinding>();
+    public IEnumerable<HotkeyBinding> Bindings() => new[] { Start, Stop, Home, SwitchPet }.OfType<HotkeyBinding>();
 }

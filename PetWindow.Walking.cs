@@ -39,8 +39,11 @@ internal sealed partial class PetWindow
         walkTarget = origin;
         lastWalkFrame = Now;
         SetPose(Pose.Walking);
-        if (walkTarget == origin)
-            ChooseWalkTarget();
+        // Pose changes may clamp the origin, so always choose a waypoint from the adjusted position.
+        Point previousOrigin = origin;
+        ChooseWalkTarget();
+        RebasePreviousAppearance(previousOrigin, scale);
+        UpdateTransformationBounds();
         UpdateViewport();
     }
 
@@ -94,7 +97,12 @@ internal sealed partial class PetWindow
             returningHome = false;
         if (next == Pose.Sitting)
             image.RenderTransform = Transform.Identity;
+        Point previousOrigin = origin;
+        if (placed)
+            origin = PetLayout.ClampPet(origin, Sprite, scale, NearestMonitor(origin));
+        RebasePreviousAppearance(previousOrigin, scale);
         RenderPet(poseStart);
+        UpdateTransformationBounds();
         UpdateViewport();
     }
 
@@ -109,9 +117,10 @@ internal sealed partial class PetWindow
             FaceWalkTarget();
             return;
         }
-        Matrix fromDevice = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice;
-        Rect work = MonitorWorkArea.At(scene.PointToScreen(Feet)) is { } pixels
-            ? Rect.Transform(pixels, fromDevice)
+        var target = PresentationSource.FromVisual(this)?.CompositionTarget;
+        Rect work = target is not null &&
+            MonitorWorkArea.At(target.TransformToDevice.Transform(origin + (Vector)Feet * scale)) is { } pixels
+            ? Rect.Transform(pixels, target.TransformFromDevice)
             : SystemParameters.WorkArea;
         double minX = work.Left - Sprite.Left * scale;
         double minY = work.Top - Sprite.Top * scale;
