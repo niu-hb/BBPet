@@ -116,7 +116,7 @@ internal sealed partial class App : Application
         PetDefinition definition = catalog.GetCurrent(config);
         pet = new(config, definition, Save, monitor.RequestRefresh);
         petRotationTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
-        petRotationTimer.Tick += (_, _) => RotatePet();
+        petRotationTimer.Tick += (_, _) => AutoSwitchPet();
         pet.Closing += (_, e) =>
         {
             if (exiting || IsDebugBuild)
@@ -162,7 +162,7 @@ internal sealed partial class App : Application
         if (!fullscreenSuppressed && (!config.Window.Hidden || tray?.IsRegistered != true) && !pet.IsVisible)
             pet.Show();
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome, SwitchPet);
-        ConfigureRotation();
+        ConfigureAutoSwitch();
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -401,7 +401,7 @@ internal sealed partial class App : Application
                 ApplyPetAppearance(definition);
                 pet.RefreshAlertPreferences();
                 ConfigureFullscreen();
-                ConfigureRotation();
+                ConfigureAutoSwitch();
                 monitor.RefreshView();
                 monitor.RequestRefresh();
             });

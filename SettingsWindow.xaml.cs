@@ -1,6 +1,6 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,13 +19,6 @@ public partial class SettingsWindow : Window
     private readonly PetCatalog catalog;
     private readonly Action apply;
     private readonly Func<Configuration, bool> persist;
-    private readonly ObservableCollection<BatteryDevice> order;
-    private readonly Dictionary<string, string> aliases;
-    private readonly HashSet<string> mutedDevices;
-    private IReadOnlyDictionary<string, BatteryDevice> currentReadings;
-    private BatteryDevice? dragDevice;
-    private Point dragStart;
-    private bool selecting;
     private bool updatingPetChoices;
     private string? unavailablePet;
     private FileSystemWatcher? petWatcher;
@@ -41,21 +34,20 @@ public partial class SettingsWindow : Window
         this.apply = apply;
         this.persist = persist;
         this.hotkeys = hotkeys;
-        aliases = new(config.Devices.Aliases);
-        mutedDevices = new(config.Devices.MutedAlerts);
-        currentReadings = devices.ToDictionary(x => x.Id);
-        order = new(devices);
         InitializeComponent();
-        CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。";
+        InitializeHelp();
         if (App.IsDebugBuild)
-            StartupTab.Visibility = Visibility.Collapsed;
+            StartupCard.Visibility = Visibility.Collapsed;
         Pet.SelectionChanged += (_, _) =>
         {
-            if (!updatingPetChoices)
-                unavailablePet = null;
+            if (updatingPetChoices)
+                return;
+            unavailablePet = null;
+            // Choosing a pet by hand has priority. Automatic switching can be selected again afterwards.
+            TurnOffAutoSwitch();
         };
         LoadPets(config.CurrentPet);
-        InitializeRotation();
+        InitializeAutoSwitch();
         Fill(Scale, config.Window.ScaleLevel, (ScaleLevel.Small, "小"), (ScaleLevel.Medium, "中"), (ScaleLevel.Large, "大"));
         Fill(Scope, config.Visibility.ConnectionScope, (ConnectionScope.AllPaired, "全部已配对设备"),
             (ConnectionScope.ConnectedOnly, "仅已连接"));
@@ -70,9 +62,8 @@ public partial class SettingsWindow : Window
         Active.Text = config.Polling.ActiveIntervalSec.ToString();
         Idle.Text = config.Polling.IdleIntervalSec.ToString();
         UpdateAutoStartSelection();
-        Order.ItemsSource = order;
-        Alias.IsEnabled = false;
-        MuteDevice.IsEnabled = false;
+        UpdateDeviceDetails(devices);
+        Order.ItemsSource = deviceChoices;
         Fill(NotificationMode, config.LowBattery.NotificationMode,
             (BatteryNotificationMode.WhenPetHidden, "仅在宠物隐藏时发送"),
             (BatteryNotificationMode.Always, "始终发送"), (BatteryNotificationMode.Off, "关闭 Windows 通知"));
@@ -162,6 +153,8 @@ public partial class SettingsWindow : Window
         }
         LoadPets(selection);
         RefreshRotationChoices();
+        RefreshScheduleChoices(ScheduleDefault.SelectedValue as string);
+        UpdateScheduleSummary(null, null);
     }
 
     private void StartWatchingPets()
@@ -217,124 +210,26 @@ public partial class SettingsWindow : Window
             Ceiling.IsEnabled = Rate.SelectedValue is Adaptive;
     }
 
-    private void SelectDevice(object sender, SelectionChangedEventArgs e)
-    {
-        selecting = true;
-        var device = Order.SelectedItem as BatteryDevice;
-        Alias.IsEnabled = MuteDevice.IsEnabled = device is not null;
-        Alias.Text = device is null ? "" : aliases.GetValueOrDefault(device.Id) ?? "";
-        MuteDevice.IsChecked = device is not null && mutedDevices.Contains(device.Id);
-        selecting = false;
-        ShowDeviceReading();
-    }
-
-    internal void UpdateDeviceDetails(IReadOnlyList<BatteryDevice> devices)
-    {
-        currentReadings = devices.ToDictionary(x => x.Id);
-        var orderedIds = order.Select(x => x.Id).ToHashSet();
-        foreach (var device in devices.Where(x => orderedIds.Add(x.Id)))
-            order.Add(device);
-        ShowDeviceReading();
-    }
-
-    private void ShowDeviceReading()
-    {
-        DeviceDetails.Text = Order.SelectedItem is not BatteryDevice selected ? "" :
-            currentReadings.GetValueOrDefault(selected.Id) is { } reading
-                ? FormatDeviceReading(reading) : "暂未读到电量";
-    }
-
-    private static string FormatDeviceReading(BatteryDevice reading) =>
-        reading.Battery is null ? $"{(reading.Connected ? "已连接" : "未连接")} · 暂未读到电量" :
-        $"{reading.Status} · {reading.ReadingDetails(DateTimeOffset.Now)}\n来源：{reading.SourceLabel}";
-
-    private void EditDeviceMute(object sender, RoutedEventArgs e)
-    {
-        if (selecting || Order.SelectedItem is not BatteryDevice device)
-            return;
-        if (MuteDevice.IsChecked == true)
-            mutedDevices.Add(device.Id);
-        else
-            mutedDevices.Remove(device.Id);
-    }
-
-    private void EditAlias(object sender, TextChangedEventArgs e)
-    {
-        if (selecting || Order.SelectedItem is not BatteryDevice device)
-            return;
-        string value = Alias.Text.Trim();
-        if (value.Length == 0)
-            aliases.Remove(device.Id);
-        else
-            aliases[device.Id] = value;
-    }
-
-    private void RecordDrag(object sender, MouseButtonEventArgs e)
-    {
-        dragStart = e.GetPosition(Order);
-        dragDevice = ItemAt(e.OriginalSource)?.Content as BatteryDevice;
-    }
-
-    private void StartDrag(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || dragDevice is null)
-            return;
-        var delta = e.GetPosition(Order) - dragStart;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
-            return;
-        var device = dragDevice;
-        dragDevice = null;
-        DragDrop.DoDragDrop(Order, device, DragDropEffects.Move);
-    }
-
-    private void Reorder(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(typeof(BatteryDevice)) is not BatteryDevice source ||
-            ItemAt(e.OriginalSource)?.Content is not BatteryDevice target)
-            return;
-        int from = order.IndexOf(source);
-        int to = order.IndexOf(target);
-        if (from < 0 || to < 0 || from == to)
-            return;
-        order.Move(from, to);
-        e.Handled = true;
-    }
-
-    private ListBoxItem? ItemAt(object source) => source is DependencyObject element
-        ? ItemsControl.ContainerFromElement(Order, element) as ListBoxItem : null;
-
-    private void MoveDeviceUp(object sender, RoutedEventArgs e) => MoveDevice(-1);
-    private void MoveDeviceDown(object sender, RoutedEventArgs e) => MoveDevice(1);
     private void CancelSettings(object sender, RoutedEventArgs e) => Close();
-
-    private void MoveDevice(int offset)
-    {
-        int from = Order.SelectedIndex;
-        int to = from + offset;
-        if (from >= 0 && to >= 0 && to < order.Count)
-            order.Move(from, to);
-    }
 
     private void SaveSettings(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(IdleLieMinutes.Text, out int idleLieMinutes) ||
             idleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes)
         {
-            AppearanceTab.IsSelected = true;
-            ErrorMessage.Text = $"自动卧趴需为 0–{WindowSettings.MaximumIdleLieMinutes} 分钟的整数。";
+            Reject(GeneralTab, IdleLieMinutes, $"自动卧趴需为 0–{WindowSettings.MaximumIdleLieMinutes} 分钟的整数。");
             return;
         }
 
         if (!int.TryParse(Expanded.Text, out int expanded) || !int.TryParse(Active.Text, out int active) ||
             !int.TryParse(Idle.Text, out int idle) || !new PollingSettings(expanded, active, idle).IsValid())
         {
-            PollingTab.IsSelected = true;
-            ErrorMessage.Text = $"刷新间隔需为 {PollingSettings.MinimumSeconds}–{PollingSettings.MaximumSeconds} 秒的整数。";
+            Reject(DevicesTab, Expanded, $"刷新间隔需为 {PollingSettings.MinimumSeconds}–{PollingSettings.MaximumSeconds} 秒的整数。");
             return;
         }
 
-        if (ReadLowBattery() is not { } lowBattery || ReadRotation() is not { } rotation)
+        if (ReadLowBattery() is not { } lowBattery || ReadRotation() is not { } rotation ||
+            ReadSchedule() is not { } schedule)
             return;
 
         int selectedRate = (int)Rate.SelectedValue;
@@ -343,6 +238,7 @@ public partial class SettingsWindow : Window
             Version = config.Version,
             CurrentPet = (string)Pet.SelectedValue,
             PetRotation = rotation,
+            PetSchedule = schedule,
             Visibility = new((ConnectionScope)Scope.SelectedValue, (UnknownHandling)Unknown.SelectedValue),
             Polling = new(expanded, active, idle),
             FrameRate = selectedRate == Adaptive
@@ -357,13 +253,7 @@ public partial class SettingsWindow : Window
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),
             LowBattery = lowBattery,
-            Devices = new()
-            {
-                Order = order.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToList(),
-                Aliases = aliases,
-                Cache = config.Devices.Cache,
-                MutedAlerts = mutedDevices
-            },
+            Devices = ReadDevices(),
             AlertState = ReferenceEquals(lowBattery.Thresholds, config.LowBattery.Thresholds) ? config.AlertState : []
         };
         if (!TryCommitSettings(draft))
@@ -378,6 +268,7 @@ public partial class SettingsWindow : Window
     {
         config.CurrentPet = draft.CurrentPet;
         config.PetRotation = draft.PetRotation;
+        config.PetSchedule = draft.PetSchedule;
         config.Visibility = draft.Visibility;
         config.Polling = draft.Polling;
         config.FrameRate = draft.FrameRate;
@@ -403,6 +294,15 @@ public partial class SettingsWindow : Window
     }
 
     internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;
+
+    private void InitializeHelp()
+    {
+        CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。文件夹名需与形象配置中的 id 一致，" +
+            "制作方法见项目 README。";
+        string version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion.Split('+')[0] ?? "未知";
+        AboutHelp.Text = $"版本 {version}\n设置和运行日志保存在 %AppData%\\{App.ProfileName}。更新或移动程序文件不会影响设置。";
+    }
 
     internal void OpenHelp()
     {

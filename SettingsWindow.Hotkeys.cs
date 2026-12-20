@@ -99,7 +99,7 @@ public partial class SettingsWindow
             bool startupChanged = !App.IsDebugBuild && draft.AutoStart != config.AutoStart;
             if (startupChanged && !TrySetAutoStart(draft.AutoStart))
             {
-                StartupTab.IsSelected = true;
+                GeneralTab.IsSelected = true;
                 ErrorMessage.Text = "无法写入 Windows 开机启动设置。";
                 return false;
             }

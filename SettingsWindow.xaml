@@ -12,6 +12,7 @@
         </LinearGradientBrush>
     </Window.Background>
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
         <SolidColorBrush x:Key="SettingsBodyText" Color="#DBEAFB" />
         <SolidColorBrush x:Key="SettingsDisabledText" Color="#9CB1CA" />
         <Style x:Key="HelpBody" TargetType="TextBlock">
@@ -104,10 +105,50 @@
         <Style TargetType="Label">
             <Setter Property="Foreground" Value="#B7C9E1" />
         </Style>
+        <!-- Lists have no scroll viewer of their own. They grow with their rows, so the page has a single scroll bar. -->
         <Style TargetType="ListBox">
-            <Setter Property="Background" Value="#0B1425" />
-            <Setter Property="BorderBrush" Value="#304966" />
             <Setter Property="Foreground" Value="#E2ECFB" />
+            <Setter Property="IsTextSearchEnabled" Value="False" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="#0B1425" BorderBrush="#304966" BorderThickness="1" CornerRadius="4" Padding="4">
+                            <ItemsPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="#E2ECFB" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="RowSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                CornerRadius="4" Padding="8,3,4,3">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="#14243A" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="#193651" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="#A0EFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="#D9EDFF" />
@@ -147,6 +188,14 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4,0,0,0" />
         </Style>
         <Style TargetType="ScrollViewer" x:Key="SettingsPage">
             <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
@@ -246,32 +295,13 @@
                                 <TextBlock Text="形象与尺寸" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=Pet}" Content="形象" Padding="0" />
                                 <ComboBox x:Name="Pet" DisplayMemberPath="Name" SelectedValuePath="Id" />
+                                <TextBlock Text="在这里更换形象会关闭自动切换。" Style="{StaticResource HelpBody}" Margin="0,-6,0,10" />
                                 <Label Target="{Binding ElementName=Scale}" Content="大小" Padding="0" />
                                 <ComboBox x:Name="Scale" />
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="打开形象目录" Click="OpenPets" />
                                     <Button Content="重新扫描" Click="ScanPets" Margin="7,0,0,0" />
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="自动切换形象" Style="{StaticResource Heading}" />
-                                <CheckBox x:Name="RotationEnabled" Content="启用周期性自动切换" />
-                                <Label Target="{Binding ElementName=RotationInterval}" Content="切换间隔（秒）" Padding="0" Margin="0,8,0,0" />
-                                <TextBox x:Name="RotationInterval" />
-                                <TextBlock Text="勾选参与循环的形象，按列表从上到下切换。至少两个已勾选形象可用时才会自动切换。" Style="{StaticResource HelpBody}" Margin="0,4,0,6" />
-                                <ListBox x:Name="RotationOrder" MinHeight="54" MaxHeight="168" AutomationProperties.Name="形象循环顺序">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" Click="SelectRotationChoice" />
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-                                <WrapPanel Margin="0,6,0,0">
-                                    <Button Content="上移" Click="MovePetUp" />
-                                    <Button Content="下移" Click="MovePetDown" Margin="8,0,0,0" />
-                                </WrapPanel>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
@@ -292,9 +322,76 @@
                                         <ComboBox x:Name="Ceiling" />
                                     </StackPanel>
                                 </Grid>
-                                <Label Target="{Binding ElementName=IdleLieMinutes}" Content="无交互后自动卧趴（分钟）" Padding="0" Margin="0,8,0,0" />
-                                <TextBox x:Name="IdleLieMinutes" />
-                                <TextBlock Text="填 0 可关闭自动卧趴。" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="AutoSwitchTab" Header="自动切换">
+                <ScrollViewer Style="{StaticResource SettingsPage}">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="自动切换形象" Style="{StaticResource Heading}" />
+                                <Label Target="{Binding ElementName=AutoSwitch}" Content="切换方式" Padding="0" />
+                                <ComboBox x:Name="AutoSwitch" SelectionChanged="UpdateAutoSwitchPanels" />
+                                <TextBlock Text="手动选择形象优先，会关闭自动切换。需要时可在这里重新开启，已填写的内容会保留。" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="IntervalPanel" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="按间隔循环" Style="{StaticResource Heading}" />
+                                <Label Target="{Binding ElementName=RotationInterval}" Content="切换间隔（秒）" Padding="0,0,0,4" />
+                                <TextBox x:Name="RotationInterval" />
+                                <TextBlock Text="勾选参与循环的形象，至少两个，按列表从上到下切换。拖动或用箭头调整顺序。" Style="{StaticResource HelpBody}" Margin="0,8,0,6" />
+                                <ListBox x:Name="RotationOrder" AllowDrop="True" PreviewMouseLeftButtonDown="RecordDrag"
+                                         PreviewMouseMove="StartDrag" Drop="Reorder" AutomationProperties.Name="形象循环顺序">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="1" Style="{StaticResource RowButton}" Content="&#xE70E;" ToolTip="上移"
+                                                            Click="MoveRowUp" AutomationProperties.Name="{Binding Name, StringFormat=上移 {0}}" />
+                                                    <Button Grid.Column="2" Style="{StaticResource RowButton}" Content="&#xE70D;" ToolTip="下移"
+                                                            Click="MoveRowDown" AutomationProperties.Name="{Binding Name, StringFormat=下移 {0}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SchedulePanel" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="按时段显示" Style="{StaticResource Heading}" />
+                                <TextBlock Text="勾选参与的形象并填写时段，例如 08:00-12:00。多段用逗号分隔，可以跨零点，例如 22:00-06:00。不同形象的时段不能重叠。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,8" />
+                                <ItemsControl x:Name="ScheduleList" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" Click="UpdateScheduleSummary"
+                                                          VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                </CheckBox>
+                                                <TextBox Grid.Column="1" Text="{Binding Slots, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         TextChanged="UpdateScheduleSummary" AutomationProperties.Name="{Binding SlotsLabel}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Label Target="{Binding ElementName=ScheduleDefault}" Content="其余时间显示" Padding="0" Margin="0,4,0,0" />
+                                <ComboBox x:Name="ScheduleDefault" DisplayMemberPath="Name" SelectedValuePath="Id"
+                                          SelectionChanged="UpdateScheduleSummary" />
+                                <TextBlock x:Name="ScheduleSummary" Style="{StaticResource HelpBody}" Foreground="#8EEBFF" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -314,27 +411,40 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <Label Target="{Binding ElementName=Order}" Content="设备顺序（拖动调整）"
-                                       Padding="0" Margin="0,0,0,6" FontWeight="SemiBold" />
-                                <ListBox x:Name="Order" MinHeight="52" MaxHeight="125" DisplayMemberPath="Name" AllowDrop="True"
-                                         PreviewMouseLeftButtonDown="RecordDrag" PreviewMouseMove="StartDrag"
-                                         Drop="Reorder" SelectionChanged="SelectDevice" AutomationProperties.Name="设备顺序" />
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Label Target="{Binding ElementName=Alias}" Content="设备别名" Padding="0,6,8,0" />
-                                    <TextBox x:Name="Alias" Grid.Column="1" MaxLength="60" TextChanged="EditAlias" />
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
-                                        <Button Content="上移" Click="MoveDeviceUp" />
-                                        <Button Content="下移" Click="MoveDeviceDown" Margin="4,0,0,0" />
-                                    </StackPanel>
-                                </Grid>
-                                <TextBlock x:Name="DeviceDetails" Style="{StaticResource HelpBody}" Margin="0,7,0,6" />
-                                <CheckBox x:Name="MuteDevice" Content="静音此设备的低电量提醒"
-                                          Checked="EditDeviceMute" Unchecked="EditDeviceMute" />
+                                <TextBlock Text="设备清单" Style="{StaticResource Heading}" />
+                                <TextBlock Text="拖动或用箭头调整显示顺序。单击设备可查看电量来源、设置别名或静音提醒。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <ListBox x:Name="Order" AllowDrop="True" PreviewMouseLeftButtonDown="RecordDrag"
+                                         PreviewMouseMove="StartDrag" Drop="Reorder" AutomationProperties.Name="设备顺序">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="1" Style="{StaticResource RowButton}" Content="&#xE70E;" ToolTip="上移"
+                                                            Click="MoveRowUp" AutomationProperties.Name="{Binding Name, StringFormat=上移 {0}}" />
+                                                    <Button Grid.Column="2" Style="{StaticResource RowButton}" Content="&#xE70D;" ToolTip="下移"
+                                                            Click="MoveRowDown" AutomationProperties.Name="{Binding Name, StringFormat=下移 {0}}" />
+                                                </Grid>
+                                                <StackPanel Margin="0,4,0,6"
+                                                            Visibility="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource VisibleWhenTrue}}">
+                                                    <TextBlock Text="{Binding Details}" Style="{StaticResource HelpBody}" FontSize="12" />
+                                                    <DockPanel Margin="0,6,0,6">
+                                                        <TextBlock Text="设备别名" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBox MaxLength="60" Text="{Binding Alias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                 AutomationProperties.Name="设备别名" />
+                                                    </DockPanel>
+                                                    <CheckBox Content="静音此设备的低电量提醒" IsChecked="{Binding Muted, Mode=TwoWay}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
@@ -355,10 +465,29 @@
                                 <TextBlock x:Name="LowBatteryHelp" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="电量刷新间隔（秒）" Style="{StaticResource Heading}" />
+                                <UniformGrid Columns="3">
+                                    <StackPanel Margin="0,0,8,0">
+                                        <Label Target="{Binding ElementName=Expanded}" Content="展开时" Padding="0,0,0,4" />
+                                        <TextBox x:Name="Expanded" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,0">
+                                        <Label Target="{Binding ElementName=Active}" Content="收起时" Padding="0,0,0,4" />
+                                        <TextBox x:Name="Active" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <Label Target="{Binding ElementName=Idle}" Content="电脑空闲时" Padding="0,0,0,4" />
+                                        <TextBox x:Name="Idle" />
+                                    </StackPanel>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="ShortcutsTab" Header="快捷键与全屏">
+            <TabItem x:Name="ShortcutsTab" Header="快捷键">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
                         <Border Style="{StaticResource Card}">
@@ -394,40 +523,28 @@
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource Card}">
-                            <CheckBox x:Name="HideInFullscreen" Content="其他应用全屏时暂时隐藏宠物" />
-                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem x:Name="PollingTab" Header="刷新间隔">
+            <TabItem x:Name="GeneralTab" Header="常规">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
-                    <Border Style="{StaticResource Card}" VerticalAlignment="Top">
-                        <StackPanel>
-                            <TextBlock Text="电量刷新间隔（秒）" Style="{StaticResource Heading}" />
-                            <UniformGrid Columns="3">
-                                <StackPanel Margin="0,0,8,0">
-                                    <Label Target="{Binding ElementName=Expanded}" Content="展开时" Padding="0,0,0,4" />
-                                    <TextBox x:Name="Expanded" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,8,0">
-                                    <Label Target="{Binding ElementName=Active}" Content="活跃待机" Padding="0,0,0,4" />
-                                    <TextBox x:Name="Active" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <Label Target="{Binding ElementName=Idle}" Content="长时间无操作" Padding="0,0,0,4" />
-                                    <TextBox x:Name="Idle" />
-                                </StackPanel>
-                            </UniformGrid>
-                        </StackPanel>
-                    </Border>
-                </ScrollViewer>
-            </TabItem>
-            <TabItem x:Name="StartupTab" Header="开机自启">
-                <ScrollViewer Style="{StaticResource SettingsPage}">
-                    <Border Style="{StaticResource Card}" VerticalAlignment="Top">
-                        <CheckBox x:Name="AutoStart" Content="登录 Windows 时自动启动 BBPet" Padding="6,0,0,0" />
-                    </Border>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="宠物行为" Style="{StaticResource Heading}" />
+                                <CheckBox x:Name="HideInFullscreen" Content="其他应用全屏时暂时隐藏宠物" />
+                                <Label Target="{Binding ElementName=IdleLieMinutes}" Content="无交互后自动卧趴（分钟）" Padding="0,0,0,4" Margin="0,10,0,0" />
+                                <TextBox x:Name="IdleLieMinutes" />
+                                <TextBlock Text="卧趴时会收起展开的电量球。填 0 可关闭自动卧趴。" Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="StartupCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="启动" Style="{StaticResource Heading}" />
+                                <CheckBox x:Name="AutoStart" Content="登录 Windows 时自动启动 BBPet" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="HelpTab" Header="帮助">
@@ -436,33 +553,44 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="操作宠物" Style="{StaticResource Heading}" />
-                                <TextBlock Text="单击宠物展开电量球，再单击一次播放进食动画。单击某个电量球只吃掉这一个。进食时单击宠物可跳过动画并收起。拖动宠物可调整位置。"
-                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="右键宠物或托盘图标可刷新、打开设置或退出。双击托盘图标可显示宠物。"
-                                           Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="宠物静止且久未交互时会自动卧趴，点击宠物即可起身。等待时间可在「宠物外观」中修改。"
-                                           Style="{StaticResource HelpBody}" />
+                                <TextBlock Text="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。单击某个电量球只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象、刷新和打开设置。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。两项都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="切换形象" Style="{StaticResource Heading}" />
+                                <TextBlock Text="可在「宠物外观」或右键菜单的「切换形象」中选择，也可以用快捷键依次切换。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="「自动切换」提供两种方式：按间隔循环已勾选的形象，或为每个形象指定显示时段。没有安排的时间显示指定的默认形象。手动更换形象会关闭自动切换，已填写的内容会保留，可随时重新开启。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="在「快捷键与全屏」中可以修改、禁用或恢复默认。也可通过宠物或托盘右键菜单操作。"
-                                           Style="{StaticResource HelpBody}" />
+                                <TextBlock Text="在「快捷键」中可以修改、禁用或恢复默认。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
-                                <TextBlock Text="将鼠标悬停在电量球上查看读数时间。在「蓝牙设备」中可查看电量来源、静音单个设备或调整 Windows 通知。"
-                                           Style="{StaticResource HelpBody}" />
+                                <TextBlock Text="将鼠标悬停在电量球上查看读数时间。标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。右键托盘图标选择「查看电量」可查看设备列表，宠物隐藏时也能使用。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="电量降到提醒档位时，宠物会冒泡提示，也可以发送 Windows 通知。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="自定义形象" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="CustomPetHelp" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="关于" Style="{StaticResource Heading}" />
+                                <TextBlock x:Name="AboutHelp" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

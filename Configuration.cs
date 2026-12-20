@@ -82,6 +82,7 @@ internal sealed class Configuration
     public int Version { get; init; } = 1;
     public string CurrentPet { get; set; } = PetCatalog.DefaultPet;
     public PetRotationSettings PetRotation { get; set; } = new();
+    public PetScheduleSettings PetSchedule { get; set; } = new();
     public VisibilitySettings Visibility { get; set; } = new();
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
@@ -95,7 +96,7 @@ internal sealed class Configuration
     public void Validate()
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
-            PetRotation?.IsValid() != true || Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
+            PetRotation?.IsValid() != true || PetSchedule?.IsValid() != true || Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
             Window is null || Window.IdleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||

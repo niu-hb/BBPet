@@ -16,7 +16,6 @@ public partial class SettingsWindow
 
     private void InitializeRotation()
     {
-        RotationEnabled.IsChecked = config.PetRotation.Enabled;
         RotationInterval.Text = config.PetRotation.IntervalSeconds.ToString();
         foreach (var entry in config.PetRotation.Entries)
             rotationChoices.Add(new(entry.Id, entry.Id, entry.Enabled));
@@ -39,40 +38,27 @@ public partial class SettingsWindow
         RotationOrder.SelectedItem = next.FirstOrDefault(x => x.Id == selected);
     }
 
-    private void SelectRotationChoice(object sender, RoutedEventArgs e) =>
-        RotationOrder.SelectedItem = ((FrameworkElement)sender).DataContext;
-
-    private void MovePetUp(object sender, RoutedEventArgs e) => MoveRotationChoice(-1);
-    private void MovePetDown(object sender, RoutedEventArgs e) => MoveRotationChoice(1);
-
-    private void MoveRotationChoice(int offset)
-    {
-        int index = RotationOrder.SelectedIndex;
-        int destination = index + offset;
-        if (index < 0 || destination < 0 || destination >= rotationChoices.Count)
-            return;
-        rotationChoices.Move(index, destination);
-        RotationOrder.SelectedIndex = destination;
-        RotationOrder.ScrollIntoView(RotationOrder.SelectedItem);
-    }
-
     private PetRotationSettings? ReadRotation()
     {
-        if (!int.TryParse(RotationInterval.Text, out int seconds) ||
-            seconds is < PetRotationSettings.MinimumSeconds or > PetRotationSettings.MaximumSeconds)
+        bool enabled = AutoSwitch.SelectedValue is AutoSwitchMode.Interval;
+        bool validInterval = int.TryParse(RotationInterval.Text, out int seconds) &&
+            seconds is >= PetRotationSettings.MinimumSeconds and <= PetRotationSettings.MaximumSeconds;
+        if (enabled && !validInterval)
         {
-            AppearanceTab.IsSelected = true;
-            ErrorMessage.Text = $"自动切换间隔需为 {PetRotationSettings.MinimumSeconds}–{PetRotationSettings.MaximumSeconds} 秒的整数。";
+            Reject(AutoSwitchTab, RotationInterval, $"自动切换间隔需为 {PetRotationSettings.MinimumSeconds}–{PetRotationSettings.MaximumSeconds} 秒的整数。");
             return null;
         }
-        bool enabled = RotationEnabled.IsChecked == true;
         var entries = rotationChoices.Select(x => new PetRotationEntry(x.Id, x.Enabled)).ToArray();
         if (enabled && entries.Count(x => x.Enabled) < 2)
         {
-            AppearanceTab.IsSelected = true;
-            ErrorMessage.Text = "请至少勾选两个形象参与自动切换。";
+            Reject(AutoSwitchTab, RotationOrder, "请至少勾选两个形象参与循环。");
             return null;
         }
-        return new() { Enabled = enabled, IntervalSeconds = seconds, Entries = entries };
+        // The field is hidden in the other modes, so an unfinished value must not block saving.
+        return new()
+        {
+            Enabled = enabled, Entries = entries,
+            IntervalSeconds = validInterval ? seconds : config.PetRotation.IntervalSeconds
+        };
     }
 }
