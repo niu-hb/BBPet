@@ -7,27 +7,20 @@ internal static class MonitorWorkArea
 {
     private const uint NearestMonitor = 2;
 
-    public static Rect? At(Point pixels) => Find(pixels) is { } info ? ToRect(info.Work) : null;
+    public static Rect? At(Point pixels) => Read(Find(pixels)) is { } info ? ToRect(info.Work) : null;
 
-    public static Rect? BoundsAt(Point pixels) => Find(pixels) is { } info ? ToRect(info.Monitor) : null;
+    public static Rect? BoundsAt(Point pixels) => Read(Find(pixels)) is { } info ? ToRect(info.Monitor) : null;
 
-    private static MonitorInfo? Find(Point pixels)
+    public static Rect? BoundsForWindow(IntPtr window) =>
+        Read(MonitorFromWindow(window, 0)) is { } info ? ToRect(info.Monitor) : null;
+
+    private static IntPtr Find(Point pixels) =>
+        MonitorFromPoint(new NativePoint((int)Math.Round(pixels.X), (int)Math.Round(pixels.Y)), NearestMonitor);
+
+    private static MonitorInfo? Read(IntPtr monitor)
     {
-        IntPtr monitor = MonitorFromPoint(new NativePoint((int)Math.Round(pixels.X), (int)Math.Round(pixels.Y)),
-            NearestMonitor);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
-            return null;
-        return info;
-    }
-
-    public static Rect? BoundsForWindow(IntPtr window)
-    {
-        IntPtr monitor = MonitorFromWindow(window, 0);
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
-            return null;
-        return ToRect(info.Monitor);
+        return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info) ? info : null;
     }
 
     private static Rect ToRect(NativeRect bounds) =>

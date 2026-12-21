@@ -2,11 +2,23 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace BBPet;
 
 internal sealed partial class PetWindow
 {
+    private const int ExtendedStyle = -20;
+    private const int ToolWindowStyle = 0x80;
+
+    // ShowInTaskbar alone still lists the pet in Alt+Tab.
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        IntPtr window = new WindowInteropHelper(this).Handle;
+        SetWindowLong(window, ExtendedStyle, GetWindowLong(window, ExtendedStyle) | ToolWindowStyle);
+    }
+
     private void Place()
     {
         Point defaultHome = HomeOrigin();
@@ -204,4 +216,10 @@ internal sealed partial class PetWindow
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetDoubleClickTime();
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", ExactSpelling = true)]
+    private static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", ExactSpelling = true)]
+    private static extern int SetWindowLong(IntPtr window, int index, int value);
 }

@@ -493,30 +493,24 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
-                                <Label Content="开始散步" Target="{Binding ElementName=StartKey}" Padding="0" />
-                                <UniformGrid Columns="2">
-                                    <ComboBox x:Name="StartModifiers" Margin="0,4,8,0" AutomationProperties.Name="开始散步修饰键" />
-                                    <ComboBox x:Name="StartKey" Margin="0,4,0,0" AutomationProperties.Name="开始散步按键" />
-                                </UniformGrid>
-                                <TextBlock x:Name="StartKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
-                                <Label Content="原地卧趴" Target="{Binding ElementName=StopKey}" Padding="0" />
-                                <UniformGrid Columns="2">
-                                    <ComboBox x:Name="StopModifiers" Margin="0,4,8,0" AutomationProperties.Name="原地卧趴修饰键" />
-                                    <ComboBox x:Name="StopKey" Margin="0,4,0,0" AutomationProperties.Name="原地卧趴按键" />
-                                </UniformGrid>
-                                <TextBlock x:Name="StopKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
-                                <Label Content="回到右下角" Target="{Binding ElementName=HomeKey}" Padding="0" />
-                                <UniformGrid Columns="2">
-                                    <ComboBox x:Name="HomeModifiers" Margin="0,4,8,0" AutomationProperties.Name="回到右下角修饰键" />
-                                    <ComboBox x:Name="HomeKey" Margin="0,4,0,0" AutomationProperties.Name="回到右下角按键" />
-                                </UniformGrid>
-                                <TextBlock x:Name="HomeKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
-                                <Label Content="切换形象" Target="{Binding ElementName=SwitchPetKey}" Padding="0" />
-                                <UniformGrid Columns="2">
-                                    <ComboBox x:Name="SwitchPetModifiers" Margin="0,4,8,0" AutomationProperties.Name="切换形象修饰键" />
-                                    <ComboBox x:Name="SwitchPetKey" Margin="0,4,0,0" AutomationProperties.Name="切换形象按键" />
-                                </UniformGrid>
-                                <TextBlock x:Name="SwitchPetKeyStatus" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                <ItemsControl x:Name="ShortcutList" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Label Content="{Binding Label}" Target="{Binding ElementName=ShortcutKey}" Padding="0" />
+                                                <UniformGrid Columns="2">
+                                                    <ComboBox Margin="0,4,8,0" ItemsSource="{Binding ModifierChoices}" DisplayMemberPath="Label"
+                                                              SelectedValuePath="Value" SelectedValue="{Binding Modifiers}" IsEnabled="{Binding Enabled}"
+                                                              AutomationProperties.Name="{Binding Label, StringFormat={}{0}修饰键}" />
+                                                    <ComboBox x:Name="ShortcutKey" Margin="0,4,0,0" ItemsSource="{Binding KeyChoices}" DisplayMemberPath="Label"
+                                                              SelectedValuePath="Value" SelectedValue="{Binding Key}"
+                                                              AutomationProperties.Name="{Binding Label, StringFormat={}{0}按键}" />
+                                                </UniformGrid>
+                                                <TextBlock Text="{Binding Status}" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <WrapPanel>
                                     <Button Content="恢复默认快捷键" Click="ResetShortcuts" />
                                     <Button Content="重试注册" Margin="8,0,0,0" Click="RetryShortcuts" />

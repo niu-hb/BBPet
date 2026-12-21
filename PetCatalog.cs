@@ -325,5 +325,7 @@ internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSo
         ? (double)frame / PlaybackRate(Config.Animations["eat"])
         : duration;
 
+    public int MaximumPlaybackRate => Config.Animations.Values.Max(PlaybackRate);
+
     private int PlaybackRate(PetAnimation animation) => animation.FrameRate ?? Config.FrameRate;
 }

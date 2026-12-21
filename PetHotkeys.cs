@@ -13,19 +13,13 @@ internal sealed class PetHotkeys : IDisposable
     private const int AlreadyRegistered = 1409;
     private static readonly IntPtr MessageOnlyWindow = new(-3);
     private readonly HwndSource source;
-    private readonly Action start;
-    private readonly Action stop;
-    private readonly Action home;
-    private readonly Action switchPet;
+    private readonly Action[] commands;
     private readonly Dictionary<HotkeyBinding, int> registrations = [];
     private readonly Dictionary<int, Action> actions = [];
 
-    public PetHotkeys(HotkeySettings settings, Action start, Action stop, Action home, Action switchPet)
+    public PetHotkeys(HotkeySettings settings, params Action[] commands)
     {
-        this.start = start;
-        this.stop = stop;
-        this.home = home;
-        this.switchPet = switchPet;
+        this.commands = commands;
         source = new HwndSource(new HwndSourceParameters("BBPet shortcuts") { ParentWindow = MessageOnlyWindow });
         source.AddHook(HandleMessage);
         RegisterPending(settings, registrations);
@@ -90,16 +84,9 @@ internal sealed class PetHotkeys : IDisposable
     private void BindActions(HotkeySettings settings)
     {
         actions.Clear();
-        Bind(settings.Start, start);
-        Bind(settings.Stop, stop);
-        Bind(settings.Home, home);
-        Bind(settings.SwitchPet, switchPet);
-
-        void Bind(HotkeyBinding? binding, Action action)
-        {
+        foreach (var (binding, command) in settings.Values().Zip(commands))
             if (binding is not null && registrations.TryGetValue(binding, out int id))
-                actions.Add(id, action);
-        }
+                actions.Add(id, command);
     }
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

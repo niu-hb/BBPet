@@ -1,5 +1,5 @@
+using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace BBPet;
@@ -8,67 +8,68 @@ public partial class SettingsWindow
 {
     private readonly PetHotkeys hotkeys;
 
+    private ShortcutRow[] shortcutRows = [];
+
+    private sealed class ShortcutRow(string label, Action changed) : INotifyPropertyChanged
+    {
+        private ShortcutModifiers modifiers;
+        private Key key;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public string Label { get; } = label;
+        public Choice<ShortcutModifiers>[] ModifierChoices { get; } =
+            HotkeyBinding.ModifierChoices.Select(x => new Choice<ShortcutModifiers>(x, HotkeyBinding.ModifierLabel(x))).ToArray();
+        public Choice<Key>[] KeyChoices { get; } = HotkeyBinding.KeyChoices
+            .Select(x => new Choice<Key>(x, HotkeyBinding.KeyLabel(x))).Prepend(new(Key.None, "禁用")).ToArray();
+        public ShortcutModifiers Modifiers { get => modifiers; set { modifiers = value; changed(); } }
+        public Key Key { get => key; set { key = value; changed(); } }
+        public bool Enabled => key != Key.None;
+        public string Status { get; private set; } = "";
+        public HotkeyBinding? Binding
+        {
+            get => Enabled ? new(modifiers, key) : null;
+            set => (modifiers, key) = (value?.Modifiers ?? HotkeyBinding.ModifierChoices[0], value?.Key ?? Key.None);
+        }
+
+        public void Update(string status)
+        {
+            Status = status;
+            PropertyChanged?.Invoke(this, new(null));
+        }
+    }
+
     private void InitializeShortcuts()
     {
-        ShowShortcutChoices(config.Hotkeys);
-        foreach (var combo in new[] { StartModifiers, StartKey, StopModifiers, StopKey, HomeModifiers, HomeKey, SwitchPetModifiers, SwitchPetKey })
-            combo.SelectionChanged += (_, _) => UpdateShortcutStatus();
+        shortcutRows = HotkeySettings.Labels.Select(label => new ShortcutRow(label, UpdateShortcutStatus)).ToArray();
+        ShowShortcuts(config.Hotkeys);
+        ShortcutList.ItemsSource = shortcutRows;
         UpdateShortcutHelp();
     }
 
     private void ResetShortcuts(object sender, RoutedEventArgs e)
     {
-        ShowShortcutChoices(HotkeySettings.Default);
+        ShowShortcuts(HotkeySettings.Default);
         ErrorMessage.Text = "";
     }
 
-    private void ShowShortcutChoices(HotkeySettings shortcuts)
+    private void ShowShortcuts(HotkeySettings shortcuts)
     {
-        BindChoices(StartModifiers, StartKey, shortcuts.Start);
-        BindChoices(StopModifiers, StopKey, shortcuts.Stop);
-        BindChoices(HomeModifiers, HomeKey, shortcuts.Home);
-        BindChoices(SwitchPetModifiers, SwitchPetKey, shortcuts.SwitchPet);
+        foreach (var (row, binding) in shortcutRows.Zip(shortcuts.Values()))
+            row.Binding = binding;
         UpdateShortcutStatus();
     }
 
-    private static void BindChoices(ComboBox modifiers, ComboBox key, HotkeyBinding? binding)
-    {
-        Fill(modifiers, binding?.Modifiers ?? HotkeyBinding.ModifierChoices[0],
-            HotkeyBinding.ModifierChoices.Select(value => (value, HotkeyBinding.ModifierLabel(value))).ToArray());
-        Fill(key, binding?.Key ?? Key.None, new[] { (Key.None, "禁用") }.Concat(HotkeyBinding.KeyChoices
-            .Select(value => (value, HotkeyBinding.KeyLabel(value)))).ToArray());
-    }
-
-    private HotkeySettings ReadShortcuts() =>
-        new(Read(StartModifiers, StartKey), Read(StopModifiers, StopKey), Read(HomeModifiers, HomeKey),
-            Read(SwitchPetModifiers, SwitchPetKey));
-
-    private static HotkeyBinding? Read(ComboBox modifiers, ComboBox key) =>
-        key.SelectedValue is Key value && value != Key.None && modifiers.SelectedValue is ShortcutModifiers flags
-            ? new(flags, value) : null;
+    private HotkeySettings ReadShortcuts() => new(shortcutRows[0].Binding, shortcutRows[1].Binding,
+        shortcutRows[2].Binding, shortcutRows[3].Binding);
 
     private void UpdateShortcutStatus()
     {
-        var draft = ReadShortcuts();
-        Update(StartModifiers, StartKeyStatus, draft.Start, config.Hotkeys.Start);
-        Update(StopModifiers, StopKeyStatus, draft.Stop, config.Hotkeys.Stop);
-        Update(HomeModifiers, HomeKeyStatus, draft.Home, config.Hotkeys.Home);
-        Update(SwitchPetModifiers, SwitchPetKeyStatus, draft.SwitchPet, config.Hotkeys.SwitchPet);
-
-        void Update(ComboBox modifiers, TextBlock status, HotkeyBinding? binding, HotkeyBinding? saved)
-        {
-            modifiers.IsEnabled = binding is not null;
-            status.Text = binding is null ? "已禁用" :
-                binding != saved ? "保存时检测占用" : hotkeys.IsRegistered(binding) ? "已注册" : "未注册，可能被其他应用占用";
-        }
+        foreach (var (row, saved) in shortcutRows.Zip(config.Hotkeys.Values()))
+            row.Update(row.Binding is not { } binding ? "已禁用" : binding != saved ? "保存时检测占用" :
+                hotkeys.IsRegistered(binding) ? "已注册" : "未注册，可能被其他应用占用");
     }
 
-    private void UpdateShortcutHelp()
-    {
-        var saved = config.Hotkeys;
-        ShortcutHelp.Text = $"{HelpLabel(saved.Start)}　开始散步\n{HelpLabel(saved.Stop)}　原地卧趴\n" +
-            $"{HelpLabel(saved.Home)}　走回主屏幕右下角\n{HelpLabel(saved.SwitchPet)}　切换形象";
-    }
+    private void UpdateShortcutHelp() => ShortcutHelp.Text = string.Join('\n',
+        config.Hotkeys.Values().Zip(HotkeySettings.Labels, (saved, label) => $"{HelpLabel(saved)}　{label}"));
 
     private string HelpLabel(HotkeyBinding? saved) => saved is null ? "已禁用" :
         hotkeys.IsRegistered(saved) ? saved.Display : $"{saved.Display}（未注册）";

@@ -12,6 +12,7 @@ internal sealed class BatteryOrb : FrameworkElement
     private const double RingRadius = 19;
     private const double RingThickness = 2.6;
     private const int HighLevel = 60;
+    private const double MinimumArcOpacity = 0.65;
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
     private static Typeface captionTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
@@ -29,11 +30,12 @@ internal sealed class BatteryOrb : FrameworkElement
     private readonly int? level;
     private readonly Brush color;
     private readonly string label;
-    private readonly bool animated;
     private readonly bool critical;
+    // Changing the opacity of these brushes animates the orb without drawing its text and shapes again.
+    private readonly Brush? glow;
+    private readonly Brush arc;
     private readonly string? readingLabel;
     private BatteryDevice? device;
-    private double seconds;
 
     public BatteryOrb(BatteryDevice device, int lowLevel)
     {
@@ -42,8 +44,18 @@ internal sealed class BatteryOrb : FrameworkElement
         color = level is null ? Unknown : !device.Connected || device.IsCached ? Dim :
             level < lowLevel ? Low : level > HighLevel ? High : Medium;
         label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
-        animated = device.Connected && !device.IsCached && (level > HighLevel || level < lowLevel);
         critical = level < lowLevel;
+        arc = color;
+        if (critical)
+        {
+            arc = color.Clone();
+            arc.Opacity = MinimumArcOpacity;
+        }
+        if (device.Connected && !device.IsCached && (critical || level > HighLevel))
+        {
+            glow = color.Clone();
+            Tick(0);
+        }
         readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
         var details = new ToolTip { Content = DetailText(device) };
         ToolTip = details;
@@ -60,7 +72,7 @@ internal sealed class BatteryOrb : FrameworkElement
 
     public BatteryOrb(int overflow)
     {
-        color = Aggregate;
+        color = arc = Aggregate;
         label = $"+{overflow}";
         string caption = $"另有 {overflow} 台设备，点击查看";
         ToolTip = caption;
@@ -69,30 +81,28 @@ internal sealed class BatteryOrb : FrameworkElement
         SetAutomationName(caption);
     }
 
-    public void Tick(double time)
+    public bool Animated => glow is not null;
+
+    public void Tick(double seconds)
     {
-        if (!animated)
+        if (glow is null)
             return;
-        seconds = time;
-        InvalidateVisual();
+        double pulse = (1 + Math.Sin(seconds * (critical ? 8 : 3))) / 2;
+        glow.Opacity = 0.12 + pulse * 0.26;
+        if (critical)
+            arc.Opacity = MinimumArcOpacity + (1 - MinimumArcOpacity) * pulse;
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        double pulse = animated ? (1 + Math.Sin(seconds * (critical ? 8 : 3))) / 2 : 0;
-        if (animated)
-        {
-            dc.PushOpacity(0.12 + pulse * 0.26);
-            dc.DrawEllipse(color, null, Center, Diameter / 2, Diameter / 2);
-            dc.Pop();
-        }
-
+        if (glow is not null)
+            dc.DrawEllipse(glow, null, Center, Diameter / 2, Diameter / 2);
         dc.DrawEllipse(Background, new Pen(Track, 2), Center, RingRadius, RingRadius);
         dc.DrawGeometry(null, new Pen(Track, 1), ScaleTicks);
         if (level is >= 100)
             dc.DrawEllipse(null, new Pen(color, RingThickness), Center, RingRadius, RingRadius);
         else if (level is > 0)
-            DrawArc(dc, level.Value, critical ? 0.65 + 0.35 * pulse : 1);
+            DrawArc(dc, level.Value);
 
         DrawCaption(dc, label, label.Length > 3 ? 11 : 14, readingLabel is not null ? Center.Y - 5 : Center.Y);
         if (readingLabel is not null)
@@ -140,7 +150,7 @@ internal sealed class BatteryOrb : FrameworkElement
         }
     }
 
-    private void DrawArc(DrawingContext dc, int percent, double opacity)
+    private void DrawArc(DrawingContext dc, int percent)
     {
         double angle = 2 * Math.PI * percent / 100;
         var end = new Point(Center.X + Math.Sin(angle) * RingRadius,
@@ -153,10 +163,8 @@ internal sealed class BatteryOrb : FrameworkElement
                 SweepDirection.Clockwise, true, false);
         }
         geometry.Freeze();
-        var pen = new Pen(color, RingThickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        dc.PushOpacity(opacity);
+        var pen = new Pen(arc, RingThickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         dc.DrawGeometry(null, pen, geometry);
-        dc.Pop();
     }
 
     private void SetAutomationName(string name) =>

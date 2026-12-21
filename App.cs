@@ -11,6 +11,8 @@ namespace BBPet;
 internal sealed partial class App : Application
 {
     private const string RestartArgument = "--recovered";
+    private static readonly TimeSpan CrashLoopWindow = TimeSpan.FromMinutes(1);
+    private static readonly Stopwatch Uptime = Stopwatch.StartNew();
     private static readonly TimeSpan RecoveryHandoverTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan FullscreenPollInterval = TimeSpan.FromMilliseconds(500);
 #if DEBUG
@@ -362,12 +364,7 @@ internal sealed partial class App : Application
         if (suppressed)
             pet.Hide();
         else if (!config.Window.Hidden || tray?.IsRegistered != true)
-        {
-            // A restored pet must not take focus from the application the user returned to.
-            pet.ShowActivated = false;
             pet.Show();
-            pet.ShowActivated = true;
-        }
     }
 
     private void ShowSettings() => OpenSettings(showHelp: false);
@@ -443,7 +440,8 @@ internal sealed partial class App : Application
         if (Interlocked.Exchange(ref recovering, 1) != 0)
             return;
         ConfigurationStore.Log("应用发生未处理异常", error);
-        if (recovered)
+        // A recovered instance that crashes again soon would restart forever.
+        if (recovered && Uptime.Elapsed < CrashLoopWindow)
             return;
         try
         {

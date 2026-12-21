@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace BBPet;
 
@@ -16,6 +17,7 @@ internal sealed partial class PetWindow : Window
     private const double BurpSeconds = 1.5;
     private const double BurpFadeSeconds = 0.35;
     private const double AlertSeconds = 3;
+    private const double PulseFrameSeconds = 1d / 30;
     private const double MinimumEatSeconds = 0.55;
     private const double SmallScale = 0.8;
     private const double LargeScale = 1.2;
@@ -38,6 +40,7 @@ internal sealed partial class PetWindow : Window
     private readonly Border bubble;
     private readonly TextBlock badge = new() { FontSize = 24, FontWeight = FontWeights.Bold, IsHitTestVisible = false };
     private readonly FrameClock clock = new();
+    private readonly DispatcherTimer restTimer = new(DispatcherPriority.Render);
     private readonly Stopwatch time = Stopwatch.StartNew();
     private readonly Dictionary<string, (BatteryOrb Orb, Point Position)> orbs = [];
     private readonly Queue<(string Id, string Text, int Threshold)> alerts = new();
@@ -78,7 +81,7 @@ internal sealed partial class PetWindow : Window
     private Rect windowBounds;
     private double scale;
     private bool dragging;
-    private bool subscribed;
+    private bool smooth;
     private bool rendering;
     private bool applyingSettings;
     private bool updatingViewport;
@@ -98,8 +101,11 @@ internal sealed partial class PetWindow : Window
         AllowsTransparency = true;
 #if DEBUG
         Background = new SolidColorBrush(Color.FromArgb(96, 48, 123, 211));
+        // Appearing must not take focus from the application in use. ShowPet activates the window when the user asks for it.
+        ShowActivated = false;
 #else
         Background = Brushes.Transparent;
+        restTimer.Tick += Render;
 #endif
         Topmost = true;
         ShowInTaskbar = false;
@@ -127,13 +133,12 @@ internal sealed partial class PetWindow : Window
         image.MouseLeftButtonUp += OnRelease;
         image.LostMouseCapture += (_, _) => EndDrag();
         PreviewMouseDown += (_, _) => RecordInteraction();
-        IsVisibleChanged += (_, _) => SubscribeRendering();
+        IsVisibleChanged += (_, _) => OnVisibilityChanged();
         Loaded += (_, _) =>
         {
             if (!placed)
                 Place();
         };
-        Closed += (_, _) => UnsubscribeRendering();
         ApplySettings(pet);
     }
 
@@ -467,6 +472,7 @@ internal sealed partial class PetWindow : Window
         if (orbs.Remove(current.Id, out var item))
         {
             moving = item.Orb;
+            SelectFrameSource();
             movingOrigin = item.Position;
         }
         else
@@ -506,7 +512,7 @@ internal sealed partial class PetWindow : Window
             lastRendering = frame.RenderingTime;
         }
         double now = Now;
-        if (!clock.ShouldRender(now))
+        if (smooth && !clock.ShouldRender(now))
         {
             TickTransformation(now);
             return;
@@ -626,11 +632,12 @@ internal sealed partial class PetWindow : Window
         _ => null
     };
 
-    private void SubscribeRendering()
+    private void OnVisibilityChanged()
     {
-        if (!IsVisible)
+        if (IsVisible)
+            RecordInteraction();
+        else
         {
-            UnsubscribeRendering();
             if (transformationActive)
             {
                 EndTransformation();
@@ -638,23 +645,33 @@ internal sealed partial class PetWindow : Window
             }
             if (pose == Pose.Walking && !fullscreenSuppressed)
                 EndHiddenWalk();
-            return;
         }
-        if (subscribed)
-            return;
-        lastWalkFrame = Now;
-        RecordInteraction();
-        clock.Reset(config.FrameRate, lastWalkFrame);
-        lastRendering = null;
-        CompositionTarget.Rendering += Render;
-        subscribed = true;
+        SelectFrameSource();
     }
 
-    private void UnsubscribeRendering()
+    // A rendering subscription makes WPF compose at the display rate even when nothing changes.
+    // Resting poses change only a few frames per second and orbs pulse slowly, so a timer drives them instead.
+    private void SelectFrameSource()
     {
-        if (!subscribed)
-            return;
-        CompositionTarget.Rendering -= Render;
-        subscribed = false;
+        bool next = IsVisible && (pose == Pose.Walking || stage is Stage.Eating or Stage.Burping ||
+            transformationActive);
+        if (next && !smooth)
+        {
+            lastWalkFrame = Now;
+            clock.Reset(config.FrameRate, lastWalkFrame);
+            lastRendering = null;
+            CompositionTarget.Rendering += Render;
+        }
+        else if (!next && smooth)
+            CompositionTarget.Rendering -= Render;
+        smooth = next;
+        // Sample twice per animation frame so that no frame is skipped.
+        double seconds = 0.5 / pet.MaximumPlaybackRate;
+        if (orbs.Values.Any(x => x.Orb.Animated))
+            seconds = Math.Min(seconds, PulseFrameSeconds);
+        var interval = TimeSpan.FromSeconds(seconds);
+        if (restTimer.Interval != interval)
+            restTimer.Interval = interval;
+        restTimer.IsEnabled = IsVisible && !smooth;
     }
 }
