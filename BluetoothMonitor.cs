@@ -20,6 +20,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     private static readonly TimeSpan UnsupportedInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SystemIdleThreshold = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan WatcherRetryInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan MinimumUsageGap = TimeSpan.FromMinutes(10);
+    // Long enough to skip short dropouts and to read the battery of a device that just connected.
+    private static readonly TimeSpan ConnectionSettleTime = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan StartupQuietTime = TimeSpan.FromSeconds(15);
 
     private sealed record Endpoint(DeviceInformation Information, bool IsBle, DeviceWatcher Watcher);
     private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses);
@@ -49,14 +53,19 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     private DateTimeOffset watcherRetryAt;
     private bool dirty;
     private bool refreshAll;
+    private readonly Dictionary<string, bool> announced = [];
+    private readonly HashSet<string> settling = [];
+    private DateTimeOffset quietUntil;
 
     public IReadOnlyList<BatteryDevice> Devices { get; private set; } = [];
     public BluetoothState State => state;
     public event Action<IReadOnlyList<BatteryDevice>, BluetoothState>? Changed;
     public event Action<BatteryDevice, int>? Alert;
+    public event Action<BatteryDevice>? ConnectionChanged;
 
     public void Start(Func<bool> expanded)
     {
+        quietUntil = DateTimeOffset.UtcNow + StartupQuietTime;
         StartWatcher(BluetoothDevice.GetDeviceSelectorFromPairingState(true), isBle: false);
         StartWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), isBle: true);
         _ = PollAsync(expanded, lifetime.Token);
@@ -217,6 +226,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         var now = DateTimeOffset.UtcNow;
         ObserveConnections(groups, now);
         Publish(groups);
+        WatchConnections();
         var work = await ReadPropertiesAsync(groups, now, forced, cancellation);
         foreach (var batch in work.Chunk(ReadConcurrency))
             await Task.WhenAll(batch.Select(x => ReadDeviceAsync(x, cancellation)));
@@ -225,7 +235,39 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         groups = GroupDevices();
         ObserveConnections(groups, DateTimeOffset.UtcNow);
         Publish(groups);
+        WatchConnections();
         Flush();
+    }
+
+    private void WatchConnections()
+    {
+        bool quiet = DateTimeOffset.UtcNow < quietUntil;
+        foreach (var device in Devices)
+        {
+            // The watchers report devices one after another at startup. Those are not new connections.
+            if (quiet || !announced.TryGetValue(device.Id, out bool connected))
+                announced[device.Id] = device.Connected;
+            else if (connected != device.Connected && settling.Add(device.Id))
+                _ = AnnounceAsync(device.Id);
+        }
+    }
+
+    private async Task AnnounceAsync(string id)
+    {
+        try { await Task.Delay(ConnectionSettleTime, lifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        settling.Remove(id);
+        // The list is empty while Bluetooth is off. Turning it off should not report every device.
+        if (Devices.FirstOrDefault(x => x.Id == id) is not { } device)
+        {
+            announced.Remove(id);
+            return;
+        }
+        if (announced[id] == device.Connected)
+            return;
+        announced[id] = device.Connected;
+        // BeginInvoke reports failures to the unhandled exception handler. This task would hide them.
+        _ = dispatcher.BeginInvoke(() => ConnectionChanged?.Invoke(device));
     }
 
     private async Task<List<DeviceGroup>> ReadPropertiesAsync(DeviceGroup[] groups, DateTimeOffset now,
@@ -414,6 +456,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         reading.Source = source;
         reading.Failures = 0;
         reading.NextAttempt = default;
+        // Usage changes with every reading. The checkpoint below decides when it is written.
+        var longestGap = TimeSpan.FromSeconds(2 * Math.Max(config.Polling.ActiveIntervalSec, config.Polling.IdleIntervalSec));
+        config.Usage[group.Id] = BatteryUsage.Observe(config.Usage.GetValueOrDefault(group.Id), value, source, now,
+            longestGap > MinimumUsageGap ? longestGap : MinimumUsageGap);
         // Keep exact reading time in memory without rewriting the config on every fast poll.
         if (!config.Devices.Cache.TryGetValue(group.Id, out var previous) || previous.LastBattery != value ||
             previous.DisconnectedAt is not null || previous.Source != source ||
@@ -427,7 +473,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         if (result.Threshold is int threshold)
         {
             Flush();
-            Alert?.Invoke(new(group.Id, group.Name, true, value, now, source), threshold);
+            Alert?.Invoke(new(group.Id, group.Name, true, value, now, source,
+                Remaining: config.Usage[group.Id].Remaining(value)), threshold);
         }
     }
 
@@ -441,7 +488,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
             var entry = config.Devices.Cache.GetValueOrDefault(group.Id);
             var reading = readings.GetValueOrDefault(id);
             if (group.Connected && reading is { Value: int value })
-                return new BatteryDevice(id, group.Name, true, value, reading.ReadAt, reading.Source);
+                return new BatteryDevice(id, group.Name, true, value, reading.ReadAt, reading.Source,
+                    Remaining: config.Usage.GetValueOrDefault(id)?.Remaining(value));
             if (entry?.LastBattery is int cached)
             {
                 var last = WithLatestReadTime(id, entry);

@@ -5,7 +5,7 @@ namespace BBPet;
 
 public partial class SettingsWindow
 {
-    private sealed class DeviceChoice(string id, string name, string alias, bool muted) : INotifyPropertyChanged
+    private sealed class DeviceChoice(string id, string name, string alias, bool muted, bool connectionMuted) : INotifyPropertyChanged
     {
         private string details = "暂未读到电量";
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -13,6 +13,7 @@ public partial class SettingsWindow
         public string Name { get; } = name;
         public string Alias { get; set; } = alias;
         public bool Muted { get; set; } = muted;
+        public bool ConnectionMuted { get; set; } = connectionMuted;
         public string Details
         {
             get => details;
@@ -31,7 +32,7 @@ public partial class SettingsWindow
         var known = deviceChoices.Select(x => x.Id).ToHashSet();
         foreach (var device in devices.Where(x => known.Add(x.Id)))
             deviceChoices.Add(new(device.Id, device.Name, config.Devices.Aliases.GetValueOrDefault(device.Id) ?? "",
-                config.Devices.MutedAlerts.Contains(device.Id)));
+                config.Devices.MutedAlerts.Contains(device.Id), config.Devices.MutedConnections.Contains(device.Id)));
         var readings = devices.ToDictionary(x => x.Id);
         foreach (var choice in deviceChoices)
             choice.Details = readings.TryGetValue(choice.Id, out var reading) ? FormatDeviceReading(reading) : "暂未读到电量";
@@ -39,13 +40,15 @@ public partial class SettingsWindow
 
     private static string FormatDeviceReading(BatteryDevice reading) =>
         reading.Battery is null ? $"{(reading.Connected ? "已连接" : "未连接")} · 暂未读到电量" :
-        $"{reading.Status} · {reading.ReadingDetails(DateTimeOffset.Now)}\n来源：{reading.SourceLabel}";
+        $"{reading.Status} · {reading.ReadingDetails(DateTimeOffset.Now)}\n来源：{reading.SourceLabel}" +
+        (reading.Connected && !reading.IsCached ? $"\n续航：{reading.ForecastLabel ?? "正在积累数据，电量下降几次后显示"}" : "");
 
     private DeviceSettings ReadDevices()
     {
         // Devices that are not listed now keep their saved alias and mute state.
         var aliases = new Dictionary<string, string>(config.Devices.Aliases);
         var muted = new HashSet<string>(config.Devices.MutedAlerts);
+        var connectionMuted = new HashSet<string>(config.Devices.MutedConnections);
         foreach (var choice in deviceChoices)
         {
             string alias = choice.Alias.Trim();
@@ -57,11 +60,16 @@ public partial class SettingsWindow
                 muted.Add(choice.Id);
             else
                 muted.Remove(choice.Id);
+            if (choice.ConnectionMuted)
+                connectionMuted.Add(choice.Id);
+            else
+                connectionMuted.Remove(choice.Id);
         }
         return new()
         {
             Order = deviceChoices.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToList(),
-            Aliases = aliases, Cache = config.Devices.Cache, MutedAlerts = muted
+            Aliases = aliases, Cache = config.Devices.Cache, MutedAlerts = muted,
+            ConnectionNotices = ConnectionNotices.IsChecked == true, MutedConnections = connectionMuted
         };
     }
 }

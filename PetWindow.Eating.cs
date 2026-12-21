@@ -50,8 +50,6 @@ internal sealed partial class PetWindow
         meal.AddRange(devices);
         eatingSelected = selected;
         stage = Stage.Eating;
-        if (alertText is not null)
-            alertUntil = double.PositiveInfinity;
         eatingIndex = 0;
         BeginBite(Now);
     }
@@ -91,8 +89,7 @@ internal sealed partial class PetWindow
         {
             RecordInteraction();
             stage = Stage.Expanded;
-            if (alertText is not null)
-                alertUntil = next + AlertSeconds;
+            RestartNotice(next);
             // Apply readings that arrived while the pet was eating.
             UpdateDevices(allDevices, bluetooth);
         }
@@ -104,7 +101,7 @@ internal sealed partial class PetWindow
         UpdateViewport();
     }
 
-    // Unlike Collapse, this keeps low battery alerts that arrived during the meal.
+    // Unlike Collapse, this keeps notices that arrived during the meal.
     private void EndMeal(double now)
     {
         RecordInteraction();
@@ -112,8 +109,7 @@ internal sealed partial class PetWindow
         stageStart = now;
         eaten.Clear();
         ClearOrbits();
-        if (alertText is not null)
-            alertUntil = now + AlertSeconds;
+        RestartNotice(now);
         UpdateDevices(allDevices, bluetooth);
         UpdateViewport();
     }

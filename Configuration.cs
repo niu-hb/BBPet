@@ -76,6 +76,8 @@ internal sealed class DeviceSettings
     public Dictionary<string, string> Aliases { get; init; } = [];
     public Dictionary<string, DeviceCache> Cache { get; init; } = [];
     public HashSet<string> MutedAlerts { get; init; } = [];
+    public bool ConnectionNotices { get; init; } = true;
+    public HashSet<string> MutedConnections { get; init; } = [];
 }
 internal sealed class Configuration
 {
@@ -89,8 +91,11 @@ internal sealed class Configuration
     public HotkeySettings Hotkeys { get; set; } = HotkeySettings.Default;
     public FrameSettings FrameRate { get; set; } = new();
     public WindowSettings Window { get; set; } = new();
-    public DeviceSettings Devices { get; init; } = new();
-    public Dictionary<string, AlertState> AlertState { get; init; } = [];
+    public DeviceSettings Devices { get; set; } = new();
+    public Dictionary<string, AlertState> AlertState { get; set; } = [];
+    public Dictionary<string, BatteryUsage> Usage { get; init; } = [];
+    public Reminder[] Reminders { get; set; } = [];
+    public bool ReminderSound { get; set; } = true;
     public bool AutoStart { get; set; }
 
     public void Validate()
@@ -100,6 +105,8 @@ internal sealed class Configuration
             Window is null || Window.IdleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
+            Devices.MutedConnections is null || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
+            Reminders is null || Reminders.Any(x => x?.IsValid() != true) ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||
             LowBattery.ClearThreshold > 100 || LowBattery.CooldownMinutes <= 0 ||

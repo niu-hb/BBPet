@@ -33,6 +33,19 @@
     "alert": {
       "loop": false,
       "frames": ["alert-0.png"]
+    },
+    "happy": {
+      "loop": true,
+      "frames": ["happy-0.png", "happy-1.png", "happy-2.png", "happy-1.png"]
+    },
+    "remind": {
+      "loop": true,
+      "frames": ["remind-0.png", "remind-1.png", "remind-2.png", "remind-1.png"]
+    },
+    "drag": {
+      "loop": true,
+      "frameRate": 4,
+      "frames": ["drag-0.png", "drag-1.png"]
     }
   }
 }

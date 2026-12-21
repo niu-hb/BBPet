@@ -107,7 +107,7 @@ internal sealed class TrayIcon : IDisposable
             ConfigurationStore.Log("更新 Windows 托盘提示失败");
     }
 
-    public void ShowWarning(string title, string text)
+    public void ShowNotification(string title, string text, BalloonFlags flags = BalloonFlags.Warning)
     {
         if (!IsRegistered)
             return;
@@ -115,7 +115,7 @@ internal sealed class TrayIcon : IDisposable
         alert.ValidMembers = GuidFlag | IconDataMembers.Info;
         alert.BalloonTitle = title[..Math.Min(title.Length, MaxBalloonTitle)];
         alert.BalloonText = text[..Math.Min(text.Length, MaxBalloonText)];
-        alert.BalloonFlags = BalloonFlags.Warning;
+        alert.BalloonFlags = flags;
         if (!ShellNotifyIcon(NotifyCommand.Modify, ref alert))
             ConfigurationStore.Log("发送 Windows 托盘通知失败");
     }

@@ -43,7 +43,6 @@ internal sealed partial class PetWindow : Window
     private readonly DispatcherTimer restTimer = new(DispatcherPriority.Render);
     private readonly Stopwatch time = Stopwatch.StartNew();
     private readonly Dictionary<string, (BatteryOrb Orb, Point Position)> orbs = [];
-    private readonly Queue<(string Id, string Text, int Threshold)> alerts = new();
     private readonly Popup overflow = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Right };
     private BatteryOrb? aggregate;
     private BatteryOrb? moving;
@@ -53,10 +52,6 @@ internal sealed partial class PetWindow : Window
     private BluetoothState bluetooth = BluetoothState.Checking;
     private Stage stage;
     private double stageStart;
-    private double alertUntil;
-    private string? alertText;
-    private string? alertDeviceId;
-    private int alertThreshold;
     private int eatingIndex;
     private Point movingOrigin;
     private double movingStart;
@@ -101,16 +96,16 @@ internal sealed partial class PetWindow : Window
         AllowsTransparency = true;
 #if DEBUG
         Background = new SolidColorBrush(Color.FromArgb(96, 48, 123, 211));
-        // Appearing must not take focus from the application in use. ShowPet activates the window when the user asks for it.
-        ShowActivated = false;
 #else
         Background = Brushes.Transparent;
-        restTimer.Tick += Render;
 #endif
         Topmost = true;
         ShowInTaskbar = false;
+        // Appearing must not take focus from the application in use. ShowPet activates the window when the user asks for it.
+        ShowActivated = false;
         Title = "蓝电兽 BBPet";
         WindowStartupLocation = WindowStartupLocation.Manual;
+        restTimer.Tick += Render;
         viewport.Children.Add(scene);
         Content = viewport;
 
@@ -130,6 +125,7 @@ internal sealed partial class PetWindow : Window
 
         image.MouseLeftButtonDown += OnPress;
         image.MouseMove += OnDrag;
+        image.MouseMove += (_, e) => Rub(e.GetPosition(scene));
         image.MouseLeftButtonUp += OnRelease;
         image.LostMouseCapture += (_, _) => EndDrag();
         PreviewMouseDown += (_, _) => RecordInteraction();
@@ -151,7 +147,7 @@ internal sealed partial class PetWindow : Window
     {
         int minutes = config.Window.IdleLieMinutes;
         if (minutes == 0 || pose != Pose.Sitting || press is not null ||
-            stage is Stage.Eating or Stage.Burping || alertText is not null || ContextMenu?.IsOpen == true ||
+            stage is Stage.Eating or Stage.Burping || notice is not null || ContextMenu?.IsOpen == true ||
             now - lastInteraction < TimeSpan.FromMinutes(minutes).TotalSeconds)
             return;
         if (IsExpanded)
@@ -286,32 +282,13 @@ internal sealed partial class PetWindow : Window
         first.Id == second.Id && first.Name == second.Name &&
         first.Connected == second.Connected && first.Battery == second.Battery && first.IsCached == second.IsCached;
 
-    public void Notify(BatteryDevice device, int threshold)
-    {
-        if (!IsVisible)
-            return;
-        alerts.Enqueue((device.Id, $"{device.Name} 快没电啦", threshold));
-        UpdateLabels(Now);
-    }
-
-    public void RefreshAlertPreferences()
-    {
-        if (alertDeviceId is not null && config.Devices.MutedAlerts.Contains(alertDeviceId))
-            alertText = alertDeviceId = null;
-        var pending = alerts.Where(x => !config.Devices.MutedAlerts.Contains(x.Id)).ToArray();
-        alerts.Clear();
-        foreach (var alert in pending)
-            alerts.Enqueue(alert);
-        UpdateLabels(Now);
-    }
-
     public void Collapse()
     {
         stage = Stage.Idle;
         stageStart = Now;
         eaten.Clear();
-        alertText = alertDeviceId = null;
-        alerts.Clear();
+        notice = null;
+        notices.Clear();
         ClearOrbits();
         UpdateDevices(allDevices, bluetooth);
         UpdateViewport();
@@ -472,7 +449,6 @@ internal sealed partial class PetWindow : Window
         if (orbs.Remove(current.Id, out var item))
         {
             moving = item.Orb;
-            SelectFrameSource();
             movingOrigin = item.Position;
         }
         else
@@ -496,6 +472,7 @@ internal sealed partial class PetWindow : Window
         try
         {
             RenderFrame(e);
+            SelectFrameSource();
         }
         finally
         {
@@ -525,7 +502,7 @@ internal sealed partial class PetWindow : Window
         TickTransformation(now);
         foreach (var (orb, _) in orbs.Values)
             orb.Tick(now);
-        if (alertText is not null || alerts.Count != 0 || stage == Stage.Burping)
+        if (notice is not null || notices.Count != 0 || stage == Stage.Burping)
             UpdateLabels(now);
     }
 
@@ -552,13 +529,16 @@ internal sealed partial class PetWindow : Window
 
     private void RenderPet(double now)
     {
+        string? noticeClip = notice?.Clips.FirstOrDefault(pet.Config.Animations.ContainsKey);
         string clip = stage switch
         {
             Stage.Eating => "eat",
             Stage.Burping => "burp",
             _ when pose == Pose.Walking => "walk",
+            _ when dragging && pet.Config.Animations.ContainsKey(HeldClip) => HeldClip,
+            _ when noticeClip is not null && notice!.Wakes => noticeClip,
             Stage.Idle when pose == Pose.Lying => pet.Config.Animations.ContainsKey("lie") ? "lie" : "sleep",
-            _ when alertText is not null && pet.Config.Animations.ContainsKey("alert") => "alert",
+            _ when noticeClip is not null => noticeClip,
             _ when bluetooth == BluetoothState.NoAdapter => "sleep",
             _ when bluetooth == BluetoothState.RadioOff => "look",
             _ => "idle"
@@ -566,6 +546,7 @@ internal sealed partial class PetWindow : Window
         double animationTime = stage is Stage.Eating or Stage.Burping ? now - stageStart : pose switch
         {
             Pose.Walking => walkAnimationSeconds,
+            _ when clip == noticeClip => now - noticeStart,
             Pose.Lying => now - poseStart,
             _ => now - Math.Max(stageStart, poseStart)
         };
@@ -584,20 +565,8 @@ internal sealed partial class PetWindow : Window
 
     private void UpdateLabels(double now)
     {
-        if (stage is Stage.Idle or Stage.Expanded)
-        {
-            if (alertText is not null && now >= alertUntil)
-                alertText = alertDeviceId = null;
-            while (alertText is null && alerts.TryDequeue(out var next))
-            {
-                if (config.Devices.MutedAlerts.Contains(next.Id))
-                    continue;
-                (alertDeviceId, alertText, alertThreshold) = next;
-                alertUntil = now + AlertSeconds;
-            }
-        }
-
-        bool low = alertText is not null || visible.Any(x => x.Connected && x.Battery < config.LowBattery.ClearThreshold);
+        AdvanceNotices(now);
+        bool low = notice?.Threshold is not null || visible.Any(x => x.Connected && x.Battery < config.LowBattery.ClearThreshold);
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
         bool markerChanged = badge.Text != marker;
         badge.Text = marker;
@@ -606,10 +575,10 @@ internal sealed partial class PetWindow : Window
         {
             Stage.Burping => "嗝～吃饱了！",
             Stage.Eating => $"{meal[eatingIndex].Name} · {meal[eatingIndex].Status}",
-            _ => alertText ?? StatusMessage()
+            _ => notice?.Text ?? StatusMessage()
         };
-        bubble.BorderBrush = alertText is not null && stage is Stage.Idle or Stage.Expanded
-            ? alertThreshold <= CriticalAlertThreshold ? HudAlert : Brushes.Gold : HudBorder;
+        bubble.BorderBrush = notice?.Threshold is int threshold && stage is Stage.Idle or Stage.Expanded
+            ? threshold <= CriticalAlertThreshold ? HudAlert : Brushes.Gold : HudBorder;
 
         double opacity = stage == Stage.Burping ? Math.Clamp((BurpSeconds - now + stageStart) / BurpFadeSeconds, 0, 1) : 1;
         bubble.Opacity = opacity;

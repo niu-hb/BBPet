@@ -49,7 +49,8 @@ internal sealed record PetScheduleSettings
         return slots.Count == 0 ? null : slots.ToArray();
     }
 
-    private static int? ParseTime(string text)
+    // Minutes since midnight. 24:00 is allowed as the end of a slot.
+    internal static int? ParseTime(string text)
     {
         const string EndOfDay = "24:00";
         text = text.Replace('：', ':');

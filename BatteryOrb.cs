@@ -68,7 +68,7 @@ internal sealed class BatteryOrb : FrameworkElement
 
     internal static string DetailText(BatteryDevice device) =>
         $"{device.Name} · {(device.Battery is null ? (device.Connected ? "已连接" : "未连接") : device.Status)}\n" +
-        device.ReadingDetails(DateTimeOffset.Now);
+        device.ReadingDetails(DateTimeOffset.Now) + (device.ForecastLabel is { } forecast ? $"\n{forecast}" : "");
 
     public BatteryOrb(int overflow)
     {

@@ -68,6 +68,8 @@ public partial class SettingsWindow : Window
             (BatteryNotificationMode.WhenPetHidden, "仅在宠物隐藏时发送"),
             (BatteryNotificationMode.Always, "始终发送"), (BatteryNotificationMode.Off, "关闭 Windows 通知"));
         InitializeLowBattery();
+        ConnectionNotices.IsChecked = config.Devices.ConnectionNotices;
+        InitializeReminders();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
         IdleLieMinutes.Text = config.Window.IdleLieMinutes.ToString();
         InitializeShortcuts();
@@ -229,7 +231,7 @@ public partial class SettingsWindow : Window
         }
 
         if (ReadLowBattery() is not { } lowBattery || ReadRotation() is not { } rotation ||
-            ReadSchedule() is not { } schedule)
+            ReadSchedule() is not { } schedule || ReadReminders() is not { } reminders)
             return;
 
         int selectedRate = (int)Rate.SelectedValue;
@@ -253,6 +255,9 @@ public partial class SettingsWindow : Window
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),
             LowBattery = lowBattery,
+            Usage = config.Usage,
+            Reminders = reminders,
+            ReminderSound = ReminderSound.IsChecked == true,
             Devices = ReadDevices(),
             AlertState = ReferenceEquals(lowBattery.Thresholds, config.LowBattery.Thresholds) ? config.AlertState : []
         };
@@ -276,15 +281,10 @@ public partial class SettingsWindow : Window
         config.AutoStart = draft.AutoStart;
         config.Hotkeys = draft.Hotkeys;
         config.LowBattery = draft.LowBattery;
-        if (!ReferenceEquals(draft.AlertState, config.AlertState))
-            config.AlertState.Clear();
-        config.Devices.Order.Clear();
-        config.Devices.Order.AddRange(draft.Devices.Order);
-        config.Devices.Aliases.Clear();
-        foreach (var entry in draft.Devices.Aliases)
-            config.Devices.Aliases.Add(entry.Key, entry.Value);
-        config.Devices.MutedAlerts.Clear();
-        config.Devices.MutedAlerts.UnionWith(draft.Devices.MutedAlerts);
+        config.Reminders = draft.Reminders;
+        config.ReminderSound = draft.ReminderSound;
+        config.Devices = draft.Devices;
+        config.AlertState = draft.AlertState;
     }
 
     internal void UpdatePetSelection(string previous)

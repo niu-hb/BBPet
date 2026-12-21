@@ -3,8 +3,11 @@ namespace BBPet;
 internal enum BluetoothState { Checking, Ready, NoAdapter, RadioOff, Unavailable }
 
 internal sealed record BatteryDevice(string Id, string Name, bool Connected, int? Battery,
-    DateTimeOffset? ReadAt = null, BatterySource? Source = null, bool IsCached = false)
+    DateTimeOffset? ReadAt = null, BatterySource? Source = null, bool IsCached = false,
+    TimeSpan? Remaining = null)
 {
+    private const int PreciseHours = 10;
+    private const int MaximumHours = 72;
     private static readonly TimeSpan FreshReading = TimeSpan.FromMinutes(1);
     public static bool ShouldShow(BatteryDevice device, ConnectionScope connectionScope, UnknownHandling unknownHandling)
     {
@@ -16,6 +19,12 @@ internal sealed record BatteryDevice(string Id, string Name, bool Connected, int
 
     public string Level => Battery is int value ? $"{value}%" : "电量未知";
     public string Status => Connected ? Level : $"{Level} · 未连接";
+
+    // Counted in connected time, because that is what the forecast is learned from.
+    public string? ForecastLabel => Remaining is not { } left ? null : "预计还能用" + (
+        left.TotalHours < 1 ? "不到 1 小时" :
+        left.TotalHours < PreciseHours ? $"约 {Math.Round(left.TotalHours * 2) / 2:0.#} 小时" :
+        left.TotalHours < MaximumHours ? $"约 {left.TotalHours:0} 小时" : $"约 {left.TotalDays:0} 天");
 
     public string ReadingDetails(DateTimeOffset now)
     {

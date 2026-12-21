@@ -137,6 +137,8 @@ internal sealed class TrayBatteryPanel : Border
         var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         details.Children.Add(name);
         details.Children.Add(status);
+        if (device.ForecastLabel is { } forecast)
+            details.Children.Add(Label(forecast, CaptionSize, Muted));
         var content = new DockPanel();
         content.Children.Add(orb);
         content.Children.Add(details);

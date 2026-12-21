@@ -144,7 +144,12 @@ internal sealed partial class App : Application
             pet.Notify(device, threshold);
             if (config.LowBattery.NotificationMode == BatteryNotificationMode.Always ||
                 (config.LowBattery.NotificationMode == BatteryNotificationMode.WhenPetHidden && !pet.IsVisible))
-                tray?.ShowWarning("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）");
+                tray?.ShowNotification("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）{device.ForecastLabel}");
+        };
+        monitor.ConnectionChanged += device =>
+        {
+            if (config.Devices.ConnectionNotices && !config.Devices.MutedConnections.Contains(device.Id))
+                pet.NotifyConnection(device);
         };
 
         if (!IsDebugBuild)
@@ -165,6 +170,7 @@ internal sealed partial class App : Application
             pet.Show();
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome, SwitchPet);
         ConfigureAutoSwitch();
+        ConfigureReminders();
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -194,6 +200,7 @@ internal sealed partial class App : Application
         monitor?.Dispose();
         fullscreenTimer?.Stop();
         petRotationTimer?.Stop();
+        reminderTimer?.Stop();
         hotkeys?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
@@ -399,6 +406,7 @@ internal sealed partial class App : Application
                 pet.RefreshAlertPreferences();
                 ConfigureFullscreen();
                 ConfigureAutoSwitch();
+                ConfigureReminders();
                 monitor.RefreshView();
                 monitor.RequestRefresh();
             });
