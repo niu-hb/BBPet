@@ -112,6 +112,7 @@ internal sealed partial class App : Application
             Quit(1);
             return;
         }
+        Theme.Apply(config.Theme);
         catalog = new();
         catalog.Refresh();
         monitor = new(config, () => store.Save(config), Dispatcher);
@@ -235,6 +236,7 @@ internal sealed partial class App : Application
         Add("回右下角", "\uE80F", ReturnHome);
         var appearances = Add("切换形象", "\uE895", null);
         appearanceMenus.Add(appearances);
+        PopulateThemeMenu(Add("界面风格", "\uE790", null));
         menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("立即刷新", "\uE72C", monitor.RequestRefresh);
         Add("设置", "\uE713", ShowSettings);
@@ -401,6 +403,7 @@ internal sealed partial class App : Application
                 return store.Save(draft);
             }, () =>
             {
+                ApplyTheme(config.Theme);
                 PetDefinition definition = catalog.GetCurrent(config);
                 ApplyPetAppearance(definition);
                 pet.RefreshAlertPreferences();
@@ -409,7 +412,7 @@ internal sealed partial class App : Application
                 ConfigureReminders();
                 monitor.RefreshView();
                 monitor.RequestRefresh();
-            });
+            }, ApplyTheme);
             settings.Closed += (_, _) => settings = null;
         }
         if (showHelp)

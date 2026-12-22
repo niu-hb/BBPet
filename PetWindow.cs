@@ -25,10 +25,6 @@ internal sealed partial class PetWindow : Window
     private const int VisibleLimit = PetLayout.VisibleDeviceLimit;
     private static readonly Point Feet = new(212, 315);
     private static readonly Point DefaultMouth = new(212, 260);
-    private static readonly Brush HudSurface = new SolidColorBrush(Color.FromRgb(13, 23, 40));
-    private static readonly Brush HudBorder = new SolidColorBrush(Color.FromRgb(75, 156, 186));
-    private static readonly Brush HudText = new SolidColorBrush(Color.FromRgb(217, 240, 253));
-    private static readonly Brush HudAlert = new SolidColorBrush(Color.FromRgb(255, 132, 159));
 
     private readonly Configuration config;
     private readonly Action save;
@@ -36,8 +32,8 @@ internal sealed partial class PetWindow : Window
     private readonly Canvas viewport = new() { ClipToBounds = true };
     private readonly Canvas scene = new() { Width = SceneWidth, Height = SceneHeight };
     private readonly Image image = new() { Cursor = Cursors.Hand, Stretch = Stretch.Fill };
-    private readonly TextBlock speech = new() { FontSize = 13, Foreground = HudText, TextWrapping = TextWrapping.Wrap };
-    private readonly Border bubble;
+    private readonly TextBlock speech = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    private readonly Plate bubble;
     private readonly TextBlock badge = new() { FontSize = 24, FontWeight = FontWeights.Bold, IsHitTestVisible = false };
     private readonly FrameClock clock = new();
     private readonly DispatcherTimer restTimer = new(DispatcherPriority.Render);
@@ -109,13 +105,15 @@ internal sealed partial class PetWindow : Window
         viewport.Children.Add(scene);
         Content = viewport;
 
-        bubble = new Border
+        bubble = new Plate
         {
-            Background = HudSurface, BorderBrush = HudBorder,
             BorderThickness = new Thickness(3, 1, 1, 1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(14, 8, 14, 8), Child = speech, MaxWidth = 305,
             IsHitTestVisible = false, Visibility = Visibility.Collapsed
         };
+        bubble.SetResourceReference(Border.BackgroundProperty, "HudFill");
+        bubble.SetResourceReference(Plate.CutProperty, "ControlCut");
+        speech.SetResourceReference(TextBlock.ForegroundProperty, "HudText");
         scene.Children.Add(image);
         InitializeTransformation();
         scene.Children.Add(bubble);
@@ -252,6 +250,9 @@ internal sealed partial class PetWindow : Window
         if (startTransformation)
             transformationStart = Now;
     }
+
+    // Orbs draw with the brushes they were created with, so build them again.
+    public void RefreshTheme() => ArrangeOrbits();
 
     private double Now => time.Elapsed.TotalSeconds;
 
@@ -423,7 +424,7 @@ internal sealed partial class PetWindow : Window
             var details = new ToolTip { Content = BatteryOrb.DetailText(device) };
             var item = new TextBlock
             {
-                Text = $"{device.Name}   {device.Status}", Foreground = HudText,
+                Text = $"{device.Name}   {device.Status}", Foreground = Theme.Brush("HudText"),
                 Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap,
                 ToolTip = details
             };
@@ -432,11 +433,14 @@ internal sealed partial class PetWindow : Window
             list.Children.Add(item);
         }
         overflow.PlacementTarget = aggregate;
-        overflow.Child = new Border
+        overflow.Child = new Plate
         {
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(12),
-            Background = HudSurface, BorderBrush = HudBorder, BorderThickness = new Thickness(1),
-            Child = new ScrollViewer { Content = list, MaxWidth = 320, MaxHeight = 260 }
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12), Cut = Theme.PanelCut,
+            Background = Theme.Brush("HudFill"), BorderBrush = Theme.Brush("HudEdge"), BorderThickness = new Thickness(1),
+            Child = new ScrollViewer
+            {
+                Content = list, MaxWidth = 320, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            }
         };
         overflow.IsOpen = true;
     }
@@ -570,15 +574,16 @@ internal sealed partial class PetWindow : Window
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
         bool markerChanged = badge.Text != marker;
         badge.Text = marker;
-        badge.Foreground = low ? HudAlert : HudBorder;
+        badge.SetResourceReference(TextBlock.ForegroundProperty, low ? "HudAlert" : "HudMarker");
         string? text = stage switch
         {
             Stage.Burping => "嗝～吃饱了！",
             Stage.Eating => $"{meal[eatingIndex].Name} · {meal[eatingIndex].Status}",
             _ => notice?.Text ?? StatusMessage()
         };
-        bubble.BorderBrush = notice?.Threshold is int threshold && stage is Stage.Idle or Stage.Expanded
-            ? threshold <= CriticalAlertThreshold ? HudAlert : Brushes.Gold : HudBorder;
+        bubble.SetResourceReference(Border.BorderBrushProperty,
+            notice?.Threshold is int threshold && stage is Stage.Idle or Stage.Expanded
+                ? threshold <= CriticalAlertThreshold ? "HudAlert" : "HudWarning" : "HudEdge");
 
         double opacity = stage == Stage.Burping ? Math.Clamp((BurpSeconds - now + stageStart) / BurpFadeSeconds, 0, 1) : 1;
         bubble.Opacity = opacity;

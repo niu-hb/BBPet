@@ -3,27 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:BBPet"
         Title="蓝电兽 · 设置" Width="740" Height="540" MinWidth="620" MinHeight="440"
-        WindowStartupLocation="CenterScreen" ThemeMode="Dark" Foreground="#DBEAFB"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowFill}" Foreground="{DynamicResource BodyText}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="12">
-    <Window.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#101E34" Offset="0" />
-            <GradientStop Color="#090F1D" Offset="0.54" />
-            <GradientStop Color="#14152D" Offset="1" />
-        </LinearGradientBrush>
-    </Window.Background>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
-        <SolidColorBrush x:Key="SettingsBodyText" Color="#DBEAFB" />
-        <SolidColorBrush x:Key="SettingsDisabledText" Color="#9CB1CA" />
         <Style x:Key="HelpBody" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource SettingsBodyText}" />
+            <Setter Property="Foreground" Value="{DynamicResource BodyText}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="LineHeight" Value="21" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#D9EDFF" />
+            <Setter Property="Foreground" Value="{DynamicResource ControlText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -32,7 +23,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Option" Property="Background" Value="#214463" />
+                                <Setter TargetName="Option" Property="Background" Value="{DynamicResource OptionHover}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -41,26 +32,26 @@
         </Style>
         <Style TargetType="ComboBox">
             <Setter Property="MinHeight" Value="30" />
-            <Setter Property="Foreground" Value="#D9EDFF" />
+            <Setter Property="Foreground" Value="{DynamicResource ControlText}" />
             <Setter Property="Margin" Value="0,4,0,12" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
                             <ToggleButton x:Name="DropToggle" Focusable="False" ClickMode="Press"
-                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="#304966"
-                                          Foreground="#86DEF9"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" BorderBrush="{DynamicResource FieldEdge}"
+                                          Foreground="{DynamicResource FieldGlyph}"
                                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="DropField" Background="#0B1425" BorderBrush="{TemplateBinding BorderBrush}"
+                                        <Border x:Name="DropField" Background="{DynamicResource FieldFill}" BorderBrush="{TemplateBinding BorderBrush}"
                                                 BorderThickness="1" CornerRadius="4">
                                             <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"
                                                   Data="M0,0 L4,4 8,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="DropField" Property="BorderBrush" Value="#7CEAFF" />
+                                                <Setter TargetName="DropField" Property="BorderBrush" Value="{DynamicResource EdgeHover}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -73,7 +64,7 @@
                                               Margin="8,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False" />
                             <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                                    AllowsTransparency="True" Focusable="False">
-                                <Border Background="#14243A" BorderBrush="#3F7795" BorderThickness="1" CornerRadius="4"
+                                <Border Background="{DynamicResource PopupFill}" BorderBrush="{DynamicResource PopupEdge}" BorderThickness="1" CornerRadius="4"
                                         MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                                         MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -84,12 +75,12 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="DropToggle" Property="BorderBrush" Value="#8DECFF" />
+                                <Setter TargetName="DropToggle" Property="BorderBrush" Value="{DynamicResource EdgeFocus}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="SelectedText" Property="TextElement.Foreground" Value="{StaticResource SettingsDisabledText}" />
-                                <Setter TargetName="DropToggle" Property="Foreground" Value="#68839F" />
-                                <Setter TargetName="DropToggle" Property="BorderBrush" Value="#273B57" />
+                                <Setter TargetName="SelectedText" Property="TextElement.Foreground" Value="{DynamicResource MutedText}" />
+                                <Setter TargetName="DropToggle" Property="Foreground" Value="{DynamicResource FieldGlyphDisabled}" />
+                                <Setter TargetName="DropToggle" Property="BorderBrush" Value="{DynamicResource CardEdge}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -99,16 +90,16 @@
         <Style TargetType="TextBox">
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="7,4" />
-            <Setter Property="Background" Value="#0B1425" />
-            <Setter Property="BorderBrush" Value="#304966" />
-            <Setter Property="Foreground" Value="#E2ECFB" />
+            <Setter Property="Background" Value="{DynamicResource FieldFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource FieldEdge}" />
+            <Setter Property="Foreground" Value="{DynamicResource InputText}" />
         </Style>
         <Style TargetType="Label">
-            <Setter Property="Foreground" Value="#B7C9E1" />
+            <Setter Property="Foreground" Value="{DynamicResource LabelText}" />
         </Style>
         <!-- Lists have no scroll viewer of their own. They grow with their rows, so the page has a single scroll bar. -->
         <Style TargetType="ListBox">
-            <Setter Property="Foreground" Value="#E2ECFB" />
+            <Setter Property="Foreground" Value="{DynamicResource InputText}" />
             <Setter Property="IsTextSearchEnabled" Value="False" />
             <Setter Property="ItemsPanel">
                 <Setter.Value>
@@ -118,7 +109,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBox">
-                        <Border Background="#0B1425" BorderBrush="#304966" BorderThickness="1" CornerRadius="4" Padding="4">
+                        <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource FieldEdge}" BorderThickness="1" CornerRadius="4" Padding="4">
                             <ItemsPresenter />
                         </Border>
                     </ControlTemplate>
@@ -126,7 +117,7 @@
             </Setter>
         </Style>
         <Style TargetType="ListBoxItem">
-            <Setter Property="Foreground" Value="#E2ECFB" />
+            <Setter Property="Foreground" Value="{DynamicResource InputText}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -138,13 +129,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RowSurface" Property="Background" Value="#14243A" />
+                                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource RowHover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="RowSurface" Property="Background" Value="#193651" />
+                                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource RowSelected}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="#A0EFFF" />
+                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="{DynamicResource RowEdgeFocus}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -152,38 +143,38 @@
             </Setter>
         </Style>
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#D9EDFF" />
+            <Setter Property="Foreground" Value="{DynamicResource ControlText}" />
         </Style>
         <Style TargetType="Button">
             <Setter Property="MinHeight" Value="30" />
             <Setter Property="Padding" Value="10,3" />
-            <Setter Property="Background" Value="#172941" />
-            <Setter Property="BorderBrush" Value="#345679" />
-            <Setter Property="Foreground" Value="#D9EDFF" />
+            <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonEdge}" />
+            <Setter Property="Foreground" Value="{DynamicResource ControlText}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Face" Background="{TemplateBinding Background}"
+                        <local:Plate x:Name="Face" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                CornerRadius="4" Padding="{TemplateBinding Padding}" Cut="{DynamicResource ControlCut}">
                             <ContentPresenter x:Name="ButtonCaption" HorizontalAlignment="Center" VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}"
                                               RecognizesAccessKey="True" />
-                        </Border>
+                        </local:Plate>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="#7CEAFF" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource EdgeHover}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Face" Property="BorderBrush" Value="#B8F3FF" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource ButtonEdgeFocus}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Face" Property="Opacity" Value="0.76" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Face" Property="Background" Value="#111D31" />
-                                <Setter TargetName="Face" Property="BorderBrush" Value="#273B57" />
-                                <Setter TargetName="ButtonCaption" Property="TextElement.Foreground" Value="{StaticResource SettingsDisabledText}" />
+                                <Setter TargetName="Face" Property="Background" Value="{DynamicResource ButtonDisabledFill}" />
+                                <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource CardEdge}" />
+                                <Setter TargetName="ButtonCaption" Property="TextElement.Foreground" Value="{DynamicResource MutedText}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -203,9 +194,11 @@
             <Setter Property="Padding" Value="0,0,5,0" />
             <Setter Property="Focusable" Value="False" />
         </Style>
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="#111D31" />
-            <Setter Property="BorderBrush" Value="#273B57" />
+        <Style x:Key="Card" TargetType="local:Plate">
+            <Setter Property="Cut" Value="{DynamicResource PanelCut}" />
+            <Setter Property="Rivets" Value="True" />
+            <Setter Property="Background" Value="{DynamicResource CardFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="15" />
@@ -214,7 +207,7 @@
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="#8EEBFF" />
+            <Setter Property="Foreground" Value="{DynamicResource HeadingText}" />
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
         <Style TargetType="TabItem">
@@ -225,23 +218,23 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabSurface" CornerRadius="4" Background="Transparent"
-                                BorderBrush="Transparent" BorderThickness="3,1,1,1" Padding="{TemplateBinding Padding}">
+                        <local:Plate x:Name="TabSurface" CornerRadius="4" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="3,1,1,1" Padding="{TemplateBinding Padding}" Cut="{DynamicResource ControlCut}">
                             <ContentPresenter x:Name="TabCaption" ContentSource="Header" RecognizesAccessKey="True"
-                                              TextElement.Foreground="#B3C7E2" VerticalAlignment="Center" />
-                        </Border>
+                                              TextElement.Foreground="{DynamicResource TabText}" VerticalAlignment="Center" />
+                        </local:Plate>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabSurface" Property="Background" Value="#172741" />
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource TabHover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabSurface" Property="Background" Value="#193651" />
-                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="#51CDEB" />
-                                <Setter TargetName="TabCaption" Property="TextElement.Foreground" Value="#C2F7FF" />
+                                <Setter TargetName="TabSurface" Property="Background" Value="{DynamicResource TabSelectedFill}" />
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource TabEdge}" />
+                                <Setter TargetName="TabCaption" Property="TextElement.Foreground" Value="{DynamicResource TabSelectedText}" />
                                 <Setter TargetName="TabCaption" Property="TextElement.FontWeight" Value="SemiBold" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="#A0EFFF" />
+                                <Setter TargetName="TabSurface" Property="BorderBrush" Value="{DynamicResource RowEdgeFocus}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -250,23 +243,14 @@
         </Style>
     </Window.Resources>
     <DockPanel Margin="18,16">
-        <Border DockPanel.Dock="Top" Height="2" Margin="0,0,0,14" IsHitTestVisible="False">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#72EDFF" Offset="0" />
-                    <GradientStop Color="#254962" Offset="0.34" />
-                    <GradientStop Color="#25334B" Offset="0.76" />
-                    <GradientStop Color="#8266EC" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
-        </Border>
-        <Border DockPanel.Dock="Bottom" BorderBrush="#273B57" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+        <Border DockPanel.Dock="Top" Height="2" Margin="0,0,0,14" IsHitTestVisible="False" Background="{DynamicResource WindowStripe}" />
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource CardEdge}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
             <StackPanel>
-                <TextBlock x:Name="ErrorMessage" Foreground="#FF9EA9" TextWrapping="Wrap" />
+                <TextBlock x:Name="ErrorMessage" Foreground="{DynamicResource ErrorText}" TextWrapping="Wrap" />
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button MinWidth="76" Click="CancelSettings" Content="取消" />
-                    <Button MinWidth="90" Margin="8,0,0,0" Background="#65DAF3" Foreground="#081D32"
-                            BorderBrush="#8DECFF" IsDefault="True" Click="SaveSettings" Content="保存设置" />
+                    <Button MinWidth="90" Margin="8,0,0,0" Background="{DynamicResource PrimaryFill}" Foreground="{DynamicResource PrimaryText}"
+                            BorderBrush="{DynamicResource PrimaryEdge}" IsDefault="True" Click="SaveSettings" Content="保存设置" />
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -279,19 +263,27 @@
                             <ColumnDefinition Width="15" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Background="#0D1729" BorderBrush="#273B57" BorderThickness="1"
-                                CornerRadius="7" Padding="7">
+                        <local:Plate Background="{DynamicResource SidebarFill}" BorderBrush="{DynamicResource CardEdge}" BorderThickness="1"
+                                CornerRadius="7" Padding="7" Rivets="True" Cut="{DynamicResource PanelCut}">
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
-                        </Border>
+                        </local:Plate>
                         <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="2"
                                           ContentSource="SelectedContent" />
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem x:Name="AppearanceTab" Header="宠物外观">
+            <TabItem x:Name="AppearanceTab" Header="外观">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="界面风格" Style="{StaticResource Heading}" />
+                                <Label Target="{Binding ElementName=InterfaceTheme}" Content="风格" Padding="0" />
+                                <ComboBox x:Name="InterfaceTheme" Margin="0,4,0,8" SelectionChanged="PreviewTheme" />
+                                <TextBlock Text="用于设置、右键菜单、电量面板、气泡和电量球。选择后立即预览，保存后生效。" Style="{StaticResource HelpBody}" />
+                            </StackPanel>
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="形象与尺寸" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=Pet}" Content="形象" Padding="0" />
@@ -304,8 +296,8 @@
                                     <Button Content="重新扫描" Click="ScanPets" Margin="7,0,0,0" />
                                 </StackPanel>
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="动画" Style="{StaticResource Heading}" />
                                 <Grid>
@@ -324,22 +316,22 @@
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="AutoSwitchTab" Header="自动切换">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="自动切换形象" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=AutoSwitch}" Content="切换方式" Padding="0" />
                                 <ComboBox x:Name="AutoSwitch" SelectionChanged="UpdateAutoSwitchPanels" />
                                 <TextBlock Text="手动选择形象优先，会关闭自动切换。需要时可在这里重新开启，已填写的内容会保留。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border x:Name="IntervalPanel" Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate x:Name="IntervalPanel" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="按间隔循环" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=RotationInterval}" Content="切换间隔（秒）" Padding="0,0,0,4" />
@@ -365,8 +357,8 @@
                                     </ListBox.ItemTemplate>
                                 </ListBox>
                             </StackPanel>
-                        </Border>
-                        <Border x:Name="SchedulePanel" Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate x:Name="SchedulePanel" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="按时段显示" Style="{StaticResource Heading}" />
                                 <TextBlock Text="勾选参与的形象并填写时段，例如 08:00-12:00。多段用逗号分隔，可以跨零点，例如 22:00-06:00。不同形象的时段不能重叠。"
@@ -392,16 +384,16 @@
                                 <Label Target="{Binding ElementName=ScheduleDefault}" Content="其余时间显示" Padding="0" Margin="0,4,0,0" />
                                 <ComboBox x:Name="ScheduleDefault" DisplayMemberPath="Name" SelectedValuePath="Id"
                                           SelectionChanged="UpdateScheduleSummary" />
-                                <TextBlock x:Name="ScheduleSummary" Style="{StaticResource HelpBody}" Foreground="#8EEBFF" />
+                                <TextBlock x:Name="ScheduleSummary" Style="{StaticResource HelpBody}" Foreground="{DynamicResource HeadingText}" />
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="DevicesTab" Header="蓝牙设备">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="显示规则" Style="{StaticResource Heading}" />
                                 <Label Target="{Binding ElementName=Scope}" Content="连接范围" Padding="0" />
@@ -409,8 +401,8 @@
                                 <Label Target="{Binding ElementName=Unknown}" Content="读不到电量时" Padding="0" />
                                 <ComboBox x:Name="Unknown" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="设备清单" Style="{StaticResource Heading}" />
                                 <TextBlock Text="拖动或用箭头调整显示顺序。单击设备可查看电量来源、设置别名或静音提醒。"
@@ -449,8 +441,8 @@
                                 </ListBox>
                                 <CheckBox x:Name="ConnectionNotices" Content="设备连接或断开时，宠物冒泡提示" Margin="0,10,0,0" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="低电量提醒" Style="{StaticResource Heading}" />
                                 <UniformGrid Columns="2" Margin="0,0,0,10">
@@ -467,8 +459,8 @@
                                 <ComboBox x:Name="NotificationMode" />
                                 <TextBlock x:Name="LowBatteryHelp" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="电量刷新间隔（秒）" Style="{StaticResource Heading}" />
                                 <UniformGrid Columns="3">
@@ -486,14 +478,14 @@
                                     </StackPanel>
                                 </UniformGrid>
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="RemindersTab" Header="提醒">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="自定义提醒" Style="{StaticResource Heading}" />
                                 <TextBlock Text="到时间后宠物会冒泡并播放动画，同时发送 Windows 通知。间隔和倒计时从保存设置时开始计算，单次和倒计时提醒后自动取消勾选。"
@@ -526,14 +518,14 @@
                                 <Button Content="添加提醒" Click="AddReminder" HorizontalAlignment="Left" />
                                 <CheckBox x:Name="ReminderSound" Content="Windows 通知带提示音" Margin="0,12,0,0" />
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="ShortcutsTab" Header="快捷键">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
                                 <TextBlock Text="点击输入框，直接按下想用的组合键。字母、数字和符号需要搭配 Ctrl、Alt 或 Win，F1–F24 和多媒体键可以单独使用。按 Backspace 清除。"
@@ -560,14 +552,14 @@
                                     <Button Content="重试注册" Margin="8,0,0,0" Click="RetryShortcuts" />
                                 </WrapPanel>
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="GeneralTab" Header="常规">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="宠物行为" Style="{StaticResource Heading}" />
                                 <CheckBox x:Name="HideInFullscreen" Content="其他应用全屏时暂时隐藏宠物" />
@@ -575,63 +567,63 @@
                                 <TextBox x:Name="IdleLieMinutes" />
                                 <TextBlock Text="卧趴时会收起展开的电量球。填 0 可关闭自动卧趴。" Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
                             </StackPanel>
-                        </Border>
-                        <Border x:Name="StartupCard" Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate x:Name="StartupCard" Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="启动" Style="{StaticResource Heading}" />
                                 <CheckBox x:Name="AutoStart" Content="登录 Windows 时自动启动 BBPet" />
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="HelpTab" Header="帮助">
                 <ScrollViewer Style="{StaticResource SettingsPage}">
                     <StackPanel>
-                        <Border Style="{StaticResource Card}">
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="操作宠物" Style="{StaticResource Heading}" />
                                 <TextBlock Text="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。单击某个电量球只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象、刷新和打开设置。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、刷新和打开设置。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。两项都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="切换形象" Style="{StaticResource Heading}" />
-                                <TextBlock Text="可在「宠物外观」或右键菜单的「切换形象」中选择，也可以用快捷键依次切换。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="可在「外观」或右键菜单的「切换形象」中选择，也可以用快捷键依次切换。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="「自动切换」提供两种方式：按间隔循环已勾选的形象，或为每个形象指定显示时段。没有安排的时间显示指定的默认形象。手动更换形象会关闭自动切换，已填写的内容会保留，可随时重新开启。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="在「快捷键」中可以修改、禁用或恢复默认。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
                                 <TextBlock Text="将鼠标悬停在电量球上查看读数时间。电量下降几次后，会按连接时长估算还能用多久。标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。右键托盘图标选择「查看电量」可查看设备列表，宠物隐藏时也能使用。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="电量降到提醒档位时，宠物会冒泡提示，也可以发送 Windows 通知。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="自定义形象" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="CustomPetHelp" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
+                        </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="关于" Style="{StaticResource Heading}" />
                                 <TextBlock x:Name="AboutHelp" Style="{StaticResource HelpBody}" />
                             </StackPanel>
-                        </Border>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

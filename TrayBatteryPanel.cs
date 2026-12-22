@@ -8,7 +8,7 @@ using System.Windows.Media.Animation;
 
 namespace BBPet;
 
-internal sealed class TrayBatteryPanel : Border
+internal sealed class TrayBatteryPanel : Decorator
 {
     private const double PanelWidth = 312;
     private const double ListHeight = 330;
@@ -21,15 +21,8 @@ internal sealed class TrayBatteryPanel : Border
     private const string BluetoothGlyph = "";
     private static readonly Duration SpinDuration = TimeSpan.FromMilliseconds(700);
     private static readonly FontFamily Glyphs = new("Segoe MDL2 Assets");
-    private static readonly Brush Accent = Solid("#8EEBFF");
-    private static readonly Brush Body = Solid("#DBEAFB");
-    private static readonly Brush Muted = Solid("#9CB1CA");
-    private static readonly Brush CardFill = Solid("#B3172941");
-    private static readonly Brush CardEdge = Solid("#273B57");
-    private static readonly Brush Online = Solid("#5DECC2");
-    private static readonly Brush Offline = Solid("#778395");
     private readonly StackPanel rows = new();
-    private readonly TextBlock summary = Label("", CaptionSize, Muted);
+    private readonly TextBlock summary = Label("", CaptionSize, "MutedText");
     private readonly RotateTransform spin = new();
 
     public TrayBatteryPanel(ResourceDictionary styles, Action refresh)
@@ -37,11 +30,6 @@ internal sealed class TrayBatteryPanel : Border
         Focusable = true;
         FocusVisualStyle = null;
         Width = PanelWidth;
-        Padding = new Thickness(12);
-        CornerRadius = new CornerRadius(10);
-        Background = Gradient("#13233C", "#0B1222");
-        BorderBrush = Gradient("#4C9DBD", "#3A3F78");
-        BorderThickness = new Thickness(1);
         TextElement.SetFontFamily(this, new FontFamily("Segoe UI, Microsoft YaHei UI"));
 
         var layout = new DockPanel();
@@ -55,7 +43,12 @@ internal sealed class TrayBatteryPanel : Border
         };
         list.Resources.Add(typeof(ScrollBar), styles["PanelScrollBar"]);
         layout.Children.Add(list);
-        Child = layout;
+        var plate = CreatePlate("PanelFill", "PanelEdge", "PanelCut");
+        plate.Padding = new Thickness(12);
+        plate.CornerRadius = new CornerRadius(10);
+        plate.Rivets = true;
+        plate.Child = layout;
+        Child = plate;
     }
 
     public void Update(IReadOnlyList<BatteryDevice> devices, BluetoothState state, VisibilitySettings visibility, int lowLevel)
@@ -101,7 +94,7 @@ internal sealed class TrayBatteryPanel : Border
         DockPanel.SetDock(button, Dock.Right);
         header.Children.Add(button);
 
-        var heading = Label("蓝牙电量", 14, Accent);
+        var heading = Label("蓝牙电量", 14, "HeadingText");
         heading.FontWeight = FontWeights.SemiBold;
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(heading);
@@ -110,7 +103,7 @@ internal sealed class TrayBatteryPanel : Border
         return header;
     }
 
-    private static Border DeviceRow(BatteryDevice device, int lowLevel, bool isLast)
+    private static Plate DeviceRow(BatteryDevice device, int lowLevel, bool isLast)
     {
         // The row already spells out everything in the orb's tooltip.
         var orb = new BatteryOrb(device, lowLevel)
@@ -119,7 +112,7 @@ internal sealed class TrayBatteryPanel : Border
         };
         DockPanel.SetDock(orb, Dock.Left);
 
-        var name = Label(device.Name, NameSize, device.Connected ? Body : Muted);
+        var name = Label(device.Name, NameSize, device.Connected ? "BodyText" : "MutedText");
         name.FontWeight = FontWeights.SemiBold;
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -128,34 +121,43 @@ internal sealed class TrayBatteryPanel : Border
         var status = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
         status.Children.Add(new System.Windows.Shapes.Ellipse
         {
-            Width = 6, Height = 6, Fill = device.Connected ? Online : Offline,
+            Width = 6, Height = 6, Fill = Theme.Brush(device.Connected ? "DeviceOnline" : "DeviceOffline"),
             Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center
         });
         status.Children.Add(Label(
-            $"{(device.Connected ? "已连接" : "未连接")} · {device.ReadingDetails(DateTimeOffset.Now)}", CaptionSize, Muted));
+            $"{(device.Connected ? "已连接" : "未连接")} · {device.ReadingDetails(DateTimeOffset.Now)}", CaptionSize, "MutedText"));
 
         var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         details.Children.Add(name);
         details.Children.Add(status);
         if (device.ForecastLabel is { } forecast)
-            details.Children.Add(Label(forecast, CaptionSize, Muted));
+            details.Children.Add(Label(forecast, CaptionSize, "MutedText"));
         var content = new DockPanel();
         content.Children.Add(orb);
         content.Children.Add(details);
-        return new Border
-        {
-            Background = CardFill, BorderBrush = CardEdge, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8), Padding = new Thickness(9, 7, 10, 7),
-            Margin = new Thickness(0, 0, 0, isLast ? 0 : RowSpacing), Child = content
-        };
+        var row = CreatePlate("DeviceFill", "CardEdge", "ControlCut");
+        row.CornerRadius = new CornerRadius(8);
+        row.Padding = new Thickness(9, 7, 10, 7);
+        row.Margin = new Thickness(0, 0, 0, isLast ? 0 : RowSpacing);
+        row.Child = content;
+        return row;
+    }
+
+    private static Plate CreatePlate(string fill, string edge, string cut)
+    {
+        var plate = new Plate { BorderThickness = new Thickness(1) };
+        plate.SetResourceReference(Border.BackgroundProperty, fill);
+        plate.SetResourceReference(Border.BorderBrushProperty, edge);
+        plate.SetResourceReference(Plate.CutProperty, cut);
+        return plate;
     }
 
     private static StackPanel EmptyState(string message)
     {
         var icon = Glyph(BluetoothGlyph, EmptyGlyphSize);
-        icon.Foreground = Offline;
+        icon.Foreground = Theme.Brush("DeviceOffline");
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var text = Label(message, NameSize, Muted);
+        var text = Label(message, NameSize, "MutedText");
         text.TextAlignment = TextAlignment.Center;
         text.Margin = new Thickness(0, 10, 0, 0);
         var empty = new StackPanel { Margin = new Thickness(0, 18, 0, 24) };
@@ -166,22 +168,10 @@ internal sealed class TrayBatteryPanel : Border
 
     private static TextBlock Glyph(string glyph, double size) => new() { Text = glyph, FontFamily = Glyphs, FontSize = size };
 
-    private static TextBlock Label(string text, double size, Brush foreground) =>
-        new() { Text = text, FontSize = size, Foreground = foreground, TextWrapping = TextWrapping.Wrap };
-
-    private static Brush Solid(string color)
+    private static TextBlock Label(string text, double size, string color)
     {
-        var brush = new SolidColorBrush(Parse(color));
-        brush.Freeze();
-        return brush;
+        var label = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
+        label.SetResourceReference(TextBlock.ForegroundProperty, color);
+        return label;
     }
-
-    private static Brush Gradient(string from, string to)
-    {
-        var brush = new LinearGradientBrush(Parse(from), Parse(to), new Point(0, 0), new Point(1, 1));
-        brush.Freeze();
-        return brush;
-    }
-
-    private static Color Parse(string color) => (Color)ColorConverter.ConvertFromString(color);
 }

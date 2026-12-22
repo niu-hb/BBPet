@@ -82,6 +82,7 @@ internal sealed class DeviceSettings
 internal sealed class Configuration
 {
     public int Version { get; init; } = 1;
+    public UiTheme Theme { get; set; }
     public string CurrentPet { get; set; } = PetCatalog.DefaultPet;
     public PetRotationSettings PetRotation { get; set; } = new();
     public PetScheduleSettings PetSchedule { get; set; } = new();

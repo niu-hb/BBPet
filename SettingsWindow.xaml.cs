@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     private readonly Configuration config;
     private readonly PetCatalog catalog;
     private readonly Action apply;
+    private readonly Action<UiTheme> previewTheme;
     private readonly Func<Configuration, bool> persist;
     private bool updatingPetChoices;
     private string? unavailablePet;
@@ -27,14 +28,17 @@ public partial class SettingsWindow : Window
     private sealed record Choice<T>(T Value, string Label);
 
     internal SettingsWindow(Configuration config, PetCatalog catalog, IReadOnlyList<BatteryDevice> devices,
-        PetHotkeys hotkeys, Func<Configuration, bool> persist, Action apply)
+        PetHotkeys hotkeys, Func<Configuration, bool> persist, Action apply, Action<UiTheme> previewTheme)
     {
         this.config = config;
         this.catalog = catalog;
         this.apply = apply;
+        this.previewTheme = previewTheme;
         this.persist = persist;
         this.hotkeys = hotkeys;
         InitializeComponent();
+        Theme.ApplyMode(this);
+        Fill(InterfaceTheme, config.Theme, Theme.Choices);
         InitializeHelp();
         if (App.IsDebugBuild)
             StartupCard.Visibility = Visibility.Collapsed;
@@ -77,6 +81,8 @@ public partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            // Undo a preview that was not saved.
+            previewTheme(config.Theme);
             rescan?.Cancel();
             petWatcher?.Dispose();
         };
@@ -238,6 +244,7 @@ public partial class SettingsWindow : Window
         var draft = new Configuration
         {
             Version = config.Version,
+            Theme = (UiTheme)InterfaceTheme.SelectedValue,
             CurrentPet = (string)Pet.SelectedValue,
             PetRotation = rotation,
             PetSchedule = schedule,
@@ -271,6 +278,7 @@ public partial class SettingsWindow : Window
 
     private void ApplySavedSettings(Configuration draft)
     {
+        config.Theme = draft.Theme;
         config.CurrentPet = draft.CurrentPet;
         config.PetRotation = draft.PetRotation;
         config.PetSchedule = draft.PetSchedule;
@@ -293,11 +301,20 @@ public partial class SettingsWindow : Window
         RefreshPetChoices(string.Equals(selection, previous, StringComparison.OrdinalIgnoreCase) ? config.CurrentPet : selection);
     }
 
+    private void PreviewTheme(object sender, SelectionChangedEventArgs e)
+    {
+        // The initial selection is not a preview.
+        if (IsLoaded && InterfaceTheme.SelectedValue is UiTheme theme)
+            previewTheme(theme);
+    }
+
+    internal void UpdateThemeSelection() => InterfaceTheme.SelectedValue = config.Theme;
+
     internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;
 
     private void InitializeHelp()
     {
-        CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「宠物外观」中选择。文件夹名需与形象配置中的 id 一致，" +
+        CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「外观」中选择。文件夹名需与形象配置中的 id 一致，" +
             "制作方法见项目 README。";
         string version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion.Split('+')[0] ?? "未知";

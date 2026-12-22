@@ -18,15 +18,9 @@ internal sealed class BatteryOrb : FrameworkElement
         FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Typeface FallbackTypeface = new(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal,
         FontWeights.Normal, FontStretches.Normal);
-    private static readonly Brush Background = Brush("#0B1527");
-    private static readonly Brush Track = Brush("#34516D");
-    private static readonly Brush High = Brush("#5DECC2");
-    private static readonly Brush Medium = Brush("#FFD16D");
-    private static readonly Brush Low = Brush("#FF849F");
-    private static readonly Brush Unknown = Brush("#AAB6C7");
-    private static readonly Brush Dim = Brush("#778395");
-    private static readonly Brush Aggregate = Brush("#86DEF9");
     private static readonly Geometry ScaleTicks = CreateScaleTicks();
+    private readonly Brush background = Theme.Brush("OrbFill");
+    private readonly Brush track = Theme.Brush("OrbTrack");
     private readonly int? level;
     private readonly Brush color;
     private readonly string label;
@@ -41,8 +35,8 @@ internal sealed class BatteryOrb : FrameworkElement
     {
         this.device = device;
         level = device.Battery;
-        color = level is null ? Unknown : !device.Connected || device.IsCached ? Dim :
-            level < lowLevel ? Low : level > HighLevel ? High : Medium;
+        color = Theme.Brush(level is null ? "OrbUnknown" : !device.Connected || device.IsCached ? "OrbDim" :
+            level < lowLevel ? "OrbLow" : level > HighLevel ? "OrbHigh" : "OrbMedium");
         label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
         critical = level < lowLevel;
         arc = color;
@@ -72,7 +66,7 @@ internal sealed class BatteryOrb : FrameworkElement
 
     public BatteryOrb(int overflow)
     {
-        color = arc = Aggregate;
+        color = arc = Theme.Brush("OrbMore");
         label = $"+{overflow}";
         string caption = $"另有 {overflow} 台设备，点击查看";
         ToolTip = caption;
@@ -97,8 +91,8 @@ internal sealed class BatteryOrb : FrameworkElement
     {
         if (glow is not null)
             dc.DrawEllipse(glow, null, Center, Diameter / 2, Diameter / 2);
-        dc.DrawEllipse(Background, new Pen(Track, 2), Center, RingRadius, RingRadius);
-        dc.DrawGeometry(null, new Pen(Track, 1), ScaleTicks);
+        dc.DrawEllipse(background, new Pen(track, 2), Center, RingRadius, RingRadius);
+        dc.DrawGeometry(null, new Pen(track, 1), ScaleTicks);
         if (level is >= 100)
             dc.DrawEllipse(null, new Pen(color, RingThickness), Center, RingRadius, RingRadius);
         else if (level is > 0)
@@ -169,11 +163,4 @@ internal sealed class BatteryOrb : FrameworkElement
 
     private void SetAutomationName(string name) =>
         System.Windows.Automation.AutomationProperties.SetName(this, name);
-
-    private static Brush Brush(string color)
-    {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        brush.Freeze();
-        return brush;
-    }
 }
