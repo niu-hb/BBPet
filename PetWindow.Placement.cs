@@ -178,6 +178,8 @@ internal sealed partial class PetWindow
             return;
         dragging = true;
         displacedFrom = null;
+        if (pet.Builtin)
+            TrackDragSwing(dragOrigin.X + delta.X - origin.X);
         origin = PetLayout.ClampPet(dragOrigin + delta, Sprite, scale, Desktop);
         PositionWindow();
     }
@@ -208,6 +210,8 @@ internal sealed partial class PetWindow
         if (!dragging)
             return;
         dragging = false;
+        if (pet.Builtin)
+            PlayPetMotion("land", Now);
         RecordInteraction();
         ArrangeOrbits();
         config.Window = config.Window with { X = origin.X, Y = origin.Y };

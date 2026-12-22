@@ -3,72 +3,197 @@
   "name": "机甲虎",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
-  "mouth": { "x": 68, "y": 69 },
+  "mouth": { "x": 65, "y": 103 },
   "eatArrivalFrame": 4,
   "scaleBase": 1.1,
   "animations": {
     "idle": {
       "loop": true,
+      "frameRate": 6,
       "frames": [
-        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
-        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
-        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
-        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "pulse-1.png",
+        "pulse-1.png", "pulse-2.png", "pulse-2.png", "pulse-3.png", "pulse-3.png",
+        "pulse-2.png", "pulse-2.png", "pulse-1.png", "pulse-1.png"
+      ]
+    },
+    "blink": {
+      "loop": false,
+      "frameRate": 14,
+      "frames": [
         "idle-1.png", "idle-2.png", "idle-1.png"
+      ]
+    },
+    "gesture-roar": {
+      "loop": false,
+      "frameRate": 7,
+      "frames": [
+        "gesture-0.png", "gesture-1.png", "gesture-1.png", "gesture-2.png", "gesture-2.png",
+        "gesture-2.png", "gesture-2.png", "gesture-3.png", "gesture-3.png", "gesture-3.png",
+        "gesture-0.png"
+      ]
+    },
+    "gesture-lick": {
+      "loop": false,
+      "frameRate": 7,
+      "frames": [
+        "gesture-0.png", "gesture-4.png", "gesture-4.png", "gesture-4.png", "gesture-0.png",
+        "gesture-4.png", "gesture-4.png", "gesture-4.png", "gesture-0.png"
+      ]
+    },
+    "gesture-watch": {
+      "loop": false,
+      "frameRate": 7,
+      "frames": [
+        "gesture-0.png", "gesture-1.png", "gesture-1.png", "gesture-1.png", "gesture-1.png",
+        "gesture-3.png", "gesture-3.png", "gesture-3.png", "gesture-0.png"
       ]
     },
     "eat": {
       "loop": false,
-      "frames": ["eat-0.png", "eat-0.png", "eat-1.png", "eat-1.png", "eat-2.png", "eat-2.png"]
+      "frameRate": 11,
+      "frames": [
+        "idle-0.png", "eat-0.png", "eat-0.png", "eat-0.png", "eat-1.png",
+        "eat-1.png", "eat-2.png", "eat-2.png", "eat-3.png", "eat-3.png"
+      ]
     },
     "burp": {
       "loop": false,
-      "frames": ["burp-0.png"]
-    },
-    "sleep": {
-      "loop": true,
+      "frameRate": 10,
       "frames": [
-        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
-        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
-        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
-        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
-        "lie-1.png", "lie-2.png", "lie-2.png", "lie-2.png"
-      ]
-    },
-    "lie": {
-      "loop": true,
-      "frames": [
-        "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png",
-        "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png",
-        "lie-1.png", "lie-2.png", "lie-2.png", "lie-1.png",
-        "lie-3.png", "lie-3.png", "lie-3.png", "lie-3.png"
+        "eat-3.png", "eat-3.png", "burp-1.png", "burp-1.png", "burp-1.png",
+        "eat-3.png", "eat-3.png", "burp-0.png", "burp-0.png", "burp-0.png",
+        "burp-0.png", "burp-0.png", "idle-0.png", "idle-0.png", "idle-0.png"
       ]
     },
     "walk": {
       "loop": true,
-      "frameRate": 6,
-      "frames": ["walk-0.png", "walk-3.png", "walk-1.png", "walk-2.png"]
+      "frameRate": 11,
+      "frames": [
+        "walk-0.png", "walk-1.png", "walk-2.png", "walk-3.png", "walk-4.png",
+        "walk-5.png", "walk-6.png", "walk-7.png", "walk-8.png", "walk-9.png"
+      ]
+    },
+    "rise": {
+      "loop": false,
+      "frameRate": 9,
+      "frames": [
+        "pose-0.png", "pose-1.png", "pose-2.png"
+      ]
+    },
+    "sit": {
+      "loop": false,
+      "frameRate": 9,
+      "frames": [
+        "pose-2.png", "pose-1.png", "pose-0.png"
+      ]
+    },
+    "lower": {
+      "loop": false,
+      "frameRate": 9,
+      "frames": [
+        "pose-3.png", "pose-4.png"
+      ]
+    },
+    "stand": {
+      "loop": false,
+      "frameRate": 9,
+      "frames": [
+        "pose-4.png", "pose-3.png"
+      ]
+    },
+    "lie": {
+      "loop": true,
+      "frameRate": 5,
+      "frames": [
+        "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png",
+        "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png",
+        "lie-1.png", "lie-2.png", "lie-2.png", "lie-1.png", "lie-0.png",
+        "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png", "lie-0.png",
+        "lie-0.png", "lie-0.png", "lie-3.png", "lie-3.png", "lie-3.png",
+        "lie-0.png", "lie-0.png", "lie-0.png"
+      ]
+    },
+    "sleep": {
+      "loop": true,
+      "frameRate": 5,
+      "frames": [
+        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
+        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
+        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png",
+        "lie-2.png", "lie-2.png", "lie-2.png", "lie-1.png", "lie-2.png",
+        "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png", "lie-2.png"
+      ]
     },
     "look": {
       "loop": true,
-      "frames": ["alert-0.png"]
+      "frameRate": 6,
+      "frames": [
+        "alert-0.png"
+      ]
     },
     "alert": {
       "loop": false,
-      "frames": ["alert-0.png"]
+      "frameRate": 10,
+      "frames": [
+        "alert-0.png"
+      ]
     },
     "happy": {
-      "loop": true,
-      "frames": ["happy-0.png", "happy-1.png", "happy-2.png", "happy-1.png"]
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "happy-0.png", "happy-1.png", "happy-1.png", "happy-2.png", "happy-2.png",
+        "happy-2.png", "happy-3.png", "happy-3.png", "happy-3.png", "happy-2.png",
+        "happy-2.png", "happy-1.png", "happy-0.png", "happy-0.png", "happy-1.png",
+        "happy-2.png", "happy-2.png", "happy-2.png", "happy-1.png", "happy-0.png"
+      ]
     },
     "remind": {
       "loop": true,
-      "frames": ["remind-0.png", "remind-1.png", "remind-2.png", "remind-1.png"]
+      "frameRate": 10,
+      "frames": [
+        "remind-0.png", "remind-1.png", "remind-2.png", "remind-2.png", "remind-1.png",
+        "remind-2.png", "remind-2.png", "remind-1.png", "remind-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "remind-0.png",
+        "remind-1.png", "remind-2.png", "remind-2.png", "remind-1.png", "remind-2.png",
+        "remind-2.png", "remind-1.png", "remind-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-1.png", "idle-2.png", "idle-1.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png"
+      ]
     },
     "drag": {
-      "loop": true,
-      "frameRate": 4,
-      "frames": ["drag-0.png", "drag-1.png"]
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "drag-2.png"
+      ]
+    },
+    "swingLeft": {
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "drag-0.png"
+      ]
+    },
+    "swingRight": {
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "drag-1.png"
+      ]
+    },
+    "land": {
+      "loop": false,
+      "frameRate": 12,
+      "frames": [
+        "land-0.png", "land-0.png", "pose-0.png", "idle-0.png", "idle-0.png"
+      ]
     }
   }
 }

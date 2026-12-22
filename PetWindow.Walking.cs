@@ -93,8 +93,10 @@ internal sealed partial class PetWindow
     {
         if (pose == next)
             return;
-        pose = next;
         poseStart = Now;
+        if (pet.Builtin)
+            BeginPoseTransition(pose, next);
+        pose = next;
         RecordInteraction();
         if (next != Pose.Walking)
             returningHome = false;
@@ -166,6 +168,9 @@ internal sealed partial class PetWindow
             return;
         double elapsed = Math.Min(now - lastWalkFrame, MaximumWalkStepSeconds);
         lastWalkFrame = now;
+        // 起身期间先让脚掌落地，再按实际位移推进步态。
+        if (pet.Builtin && now < poseTransitionEnd)
+            return;
         Vector remaining = walkTarget - origin;
         double length = remaining.Length;
         // Slow enough to reach zero speed at the waypoint before changing direction.

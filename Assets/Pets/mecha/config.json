@@ -3,49 +3,209 @@
   "name": "机甲猫",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
+  "mouth": { "x": 60, "y": 162 },
+  "eatArrivalFrame": 3,
   "scaleBase": 1,
   "animations": {
     "idle": {
       "loop": true,
-      "frames": ["idle-0.png", "idle-0.png", "idle-1.png", "idle-2.png", "idle-2.png", "idle-1.png"]
+      "frameRate": 6,
+      "frames": [
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-1.png", "idle-1.png", "idle-1.png", "idle-2.png", "idle-2.png",
+        "idle-2.png", "idle-2.png", "idle-1.png", "idle-1.png", "idle-1.png"
+      ]
+    },
+    "blink": {
+      "loop": false,
+      "frameRate": 15,
+      "frames": [
+        "mood-0.png", "mood-1.png", "mood-0.png"
+      ]
+    },
+    "gesture-ears": {
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "mood-4.png", "mood-5.png", "mood-6.png", "mood-7.png", "mood-6.png",
+        "mood-5.png", "mood-4.png"
+      ]
+    },
+    "gesture-tilt": {
+      "loop": false,
+      "frameRate": 9,
+      "frames": [
+        "mood-4.png", "mood-2.png", "mood-2.png", "mood-2.png", "mood-2.png",
+        "mood-2.png", "mood-4.png", "mood-3.png", "mood-3.png", "mood-3.png",
+        "mood-3.png", "mood-4.png"
+      ]
+    },
+    "gesture-groom": {
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "snack-12.png", "snack-12.png", "snack-13.png", "snack-13.png", "snack-13.png",
+        "snack-12.png", "snack-13.png", "snack-13.png", "snack-14.png", "snack-14.png",
+        "snack-14.png", "snack-13.png", "snack-13.png", "snack-14.png", "snack-14.png",
+        "snack-14.png", "snack-15.png", "snack-15.png"
+      ]
+    },
+    "gesture-stretch": {
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "pose-1.png", "pose-2.png", "pose-5.png", "pose-6.png", "pose-12.png",
+        "pose-12.png", "pose-13.png", "pose-13.png", "pose-13.png", "pose-13.png",
+        "pose-13.png", "pose-12.png", "pose-12.png", "pose-6.png", "pose-14.png",
+        "pose-14.png", "pose-15.png", "pose-15.png", "pose-15.png", "pose-15.png",
+        "pose-14.png", "pose-14.png", "pose-6.png", "pose-5.png", "pose-2.png",
+        "pose-1.png"
+      ]
     },
     "eat": {
       "loop": false,
-      "frames": ["eat-0.png", "eat-1.png", "eat-2.png", "eat-1.png", "eat-0.png"]
+      "frameRate": 10,
+      "frames": [
+        "eat-0.png", "eat-1.png", "eat-2.png", "eat-3.png", "eat-4.png",
+        "eat-5.png", "eat-6.png", "eat-6.png", "eat-7.png"
+      ]
     },
     "burp": {
       "loop": false,
-      "frames": ["burp-0.png"]
-    },
-    "sleep": {
-      "loop": true,
-      "frames": ["sleep-0.png", "sleep-0.png", "sleep-1.png", "sleep-2.png", "sleep-2.png", "sleep-1.png"]
+      "frameRate": 10,
+      "frames": [
+        "snack-8.png", "snack-8.png", "snack-9.png", "snack-9.png", "snack-10.png",
+        "snack-10.png", "snack-10.png", "snack-9.png", "snack-11.png", "snack-11.png",
+        "snack-11.png", "burp-0.png", "burp-0.png", "idle-0.png", "idle-0.png"
+      ]
     },
     "walk": {
       "loop": true,
-      "frameRate": 10,
-      "frames": ["walk-0.png", "walk-1.png", "walk-2.png", "walk-3.png", "walk-4.png", "walk-5.png", "walk-6.png", "walk-7.png"]
+      "frameRate": 12,
+      "frames": [
+        "walk-0.png", "walk-1.png", "walk-2.png", "walk-3.png", "walk-4.png",
+        "walk-5.png", "walk-6.png", "walk-7.png", "walk-8.png", "walk-9.png",
+        "walk-10.png", "walk-11.png", "walk-12.png", "walk-13.png", "walk-14.png",
+        "walk-15.png"
+      ]
+    },
+    "rise": {
+      "loop": false,
+      "frameRate": 12,
+      "frames": [
+        "pose-0.png", "pose-1.png", "pose-2.png", "pose-3.png"
+      ]
+    },
+    "sit": {
+      "loop": false,
+      "frameRate": 12,
+      "frames": [
+        "pose-3.png", "pose-2.png", "pose-1.png", "pose-0.png"
+      ]
+    },
+    "lower": {
+      "loop": false,
+      "frameRate": 12,
+      "frames": [
+        "pose-4.png", "pose-5.png", "pose-6.png", "pose-7.png", "pose-8.png",
+        "pose-9.png"
+      ]
+    },
+    "stand": {
+      "loop": false,
+      "frameRate": 12,
+      "frames": [
+        "pose-9.png", "pose-8.png", "pose-7.png", "pose-6.png", "pose-5.png",
+        "pose-4.png"
+      ]
+    },
+    "lie": {
+      "loop": true,
+      "frameRate": 6,
+      "frames": [
+        "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png",
+        "pose-9.png", "pose-9.png", "pose-9.png", "pose-10.png", "pose-10.png",
+        "pose-11.png", "pose-11.png", "pose-11.png", "pose-10.png", "pose-10.png",
+        "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png",
+        "pose-9.png", "pose-8.png", "pose-8.png", "pose-8.png", "pose-8.png",
+        "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png", "pose-9.png"
+      ]
+    },
+    "sleep": {
+      "loop": true,
+      "frameRate": 5,
+      "frames": [
+        "sleep-0.png", "sleep-0.png", "sleep-0.png", "sleep-0.png", "sleep-0.png",
+        "sleep-0.png", "sleep-1.png", "sleep-1.png", "sleep-1.png", "sleep-2.png",
+        "sleep-2.png", "sleep-2.png", "sleep-2.png", "sleep-2.png", "sleep-1.png",
+        "sleep-1.png", "sleep-1.png"
+      ]
     },
     "look": {
       "loop": true,
-      "frames": ["look-0.png"]
+      "frameRate": 5,
+      "frames": [
+        "look-0.png", "look-0.png", "look-0.png", "look-0.png", "look-0.png",
+        "look-0.png", "look-0.png", "look-0.png", "look-0.png", "look-0.png",
+        "mood-3.png", "mood-3.png", "mood-3.png", "look-0.png", "look-0.png",
+        "look-0.png", "look-0.png", "look-0.png", "look-0.png"
+      ]
     },
     "alert": {
       "loop": false,
-      "frames": ["alert-0.png"]
+      "frameRate": 10,
+      "frames": [
+        "alert-0.png"
+      ]
     },
     "happy": {
-      "loop": true,
-      "frames": ["happy-0.png", "happy-1.png", "happy-2.png", "happy-1.png"]
+      "loop": false,
+      "frameRate": 10,
+      "frames": [
+        "happy-0.png", "happy-1.png", "happy-2.png", "happy-2.png", "happy-1.png",
+        "happy-0.png", "mood-8.png", "mood-8.png", "mood-8.png", "happy-0.png",
+        "happy-0.png", "mood-9.png", "mood-9.png", "mood-9.png", "happy-0.png",
+        "happy-1.png", "happy-2.png", "happy-2.png", "happy-1.png", "happy-0.png"
+      ]
     },
     "remind": {
       "loop": true,
-      "frames": ["remind-0.png", "remind-1.png", "remind-2.png", "remind-1.png"]
+      "frameRate": 10,
+      "frames": [
+        "remind-0.png", "remind-1.png", "remind-2.png", "remind-2.png", "mood-11.png",
+        "mood-10.png", "mood-11.png", "remind-2.png", "remind-2.png", "remind-1.png",
+        "remind-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "remind-0.png", "remind-1.png", "remind-2.png", "remind-2.png",
+        "mood-11.png", "mood-10.png", "mood-11.png", "remind-2.png", "remind-2.png",
+        "remind-1.png", "remind-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "mood-0.png",
+        "mood-1.png", "mood-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png", "idle-0.png",
+        "idle-0.png", "idle-0.png"
+      ]
     },
     "drag": {
-      "loop": true,
-      "frameRate": 4,
-      "frames": ["drag-0.png", "drag-1.png"]
+      "loop": false,
+      "frames": ["drag-0.png"]
+    },
+    "swingLeft": {
+      "loop": false,
+      "frames": ["drag-1.png"]
+    },
+    "swingRight": {
+      "loop": false,
+      "frames": ["drag-2.png"]
+    },
+    "land": {
+      "loop": false,
+      "frameRate": 14,
+      "frames": [
+        "mood-15.png", "mood-15.png", "pose-1.png", "idle-2.png", "idle-1.png",
+        "idle-0.png"
+      ]
     }
   }
 }

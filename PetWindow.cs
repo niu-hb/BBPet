@@ -199,6 +199,8 @@ internal sealed partial class PetWindow : Window
         double previousScale = scale;
         Point previousOrigin = origin;
         pet = definition;
+        if (definitionChanged)
+            ResetPetMotion();
         scale = config.Window.ScaleLevel switch { ScaleLevel.Small => SmallScale, ScaleLevel.Large => LargeScale, _ => 1 };
         var work = SystemParameters.WorkArea;
         scale = Math.Min(scale, Math.Min(work.Width / SceneWidth, work.Height / SceneHeight));
@@ -554,6 +556,8 @@ internal sealed partial class PetWindow : Window
             Pose.Lying => now - poseStart,
             _ => now - Math.Max(stageStart, poseStart)
         };
+        if (pet.Builtin)
+            (clip, animationTime) = BuiltinFrame(clip, animationTime, now);
         var frame = pet.Frame(clip, animationTime);
         if (ReferenceEquals(image.Source, frame))
             return;

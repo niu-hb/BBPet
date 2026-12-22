@@ -213,7 +213,7 @@ internal sealed class PetCatalog
         var walking = animations.GetValueOrDefault("walk", idle);
         return new(entry.File, images, ReadVisibleBounds(restingFrames.Select(file => images[file])),
             ReadVisibleBounds(walking.Frames.Distinct(StringComparer.OrdinalIgnoreCase).Select(file => images[file])),
-            LoadTrayImage(entry.Registration, images[idle.Frames[0]]));
+            LoadTrayImage(entry.Registration, images[idle.Frames[0]]), entry.Registration.Builtin);
     }
 
     private static BitmapSource LoadTrayImage(PetRegistration registration, BitmapSource idle)
@@ -301,8 +301,11 @@ internal sealed record PetAnimation(string[] Frames, bool Loop, int? FrameRate =
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
     Dictionary<string, PetAnimation> Animations, PetPoint? Mouth = null, int? EatArrivalFrame = null);
 internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds,
-    Rect WalkVisibleBounds, BitmapSource TrayImage)
+    Rect WalkVisibleBounds, BitmapSource TrayImage, bool Builtin)
 {
+    public string[] Gestures { get; } = Config.Animations.Keys
+        .Where(name => name.StartsWith("gesture-", StringComparison.Ordinal)).ToArray();
+
     public BitmapSource Frame(string animation, double seconds)
     {
         if (!Config.Animations.TryGetValue(animation, out var sequence))
