@@ -556,8 +556,7 @@ internal sealed partial class PetWindow : Window
             Pose.Lying => now - poseStart,
             _ => now - Math.Max(stageStart, poseStart)
         };
-        if (pet.Builtin)
-            (clip, animationTime) = BuiltinFrame(clip, animationTime, now);
+        (clip, animationTime) = MotionFrame(clip, animationTime, now);
         var frame = pet.Frame(clip, animationTime);
         if (ReferenceEquals(image.Source, frame))
             return;

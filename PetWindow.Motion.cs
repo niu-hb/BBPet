@@ -1,5 +1,6 @@
 namespace BBPet;
 
+// Optional animations between and on top of the basic ones. A pet plays those that its configuration contains.
 internal sealed partial class PetWindow
 {
     private const double DragSwingSeconds = 0.18;
@@ -7,7 +8,6 @@ internal sealed partial class PetWindow
     private const double BlinkMinSeconds = 5;
     private const double BlinkMaxSeconds = 8;
     private const double BlinkRestSeconds = 0.1;
-    private const int IdleCyclesPerBlink = 2;
     private const double GestureMinSeconds = 20;
     private const double GestureMaxSeconds = 40;
     private const double GestureGapSeconds = 1;
@@ -21,6 +21,7 @@ internal sealed partial class PetWindow
     private string? pendingGesture;
     private string dragSwing = "drag";
     private double dragSwingUntil;
+    private double lastDragX;
 
     private void ResetPetMotion()
     {
@@ -33,7 +34,7 @@ internal sealed partial class PetWindow
     private void BeginPoseTransition(Pose from, Pose to)
     {
         ResetPetMotion();
-        poseTransition = (from, to) switch
+        string[] parts = (from, to) switch
         {
             (Pose.Sitting, Pose.Walking) => ["rise"],
             (Pose.Walking, Pose.Sitting) => ["sit"],
@@ -43,6 +44,7 @@ internal sealed partial class PetWindow
             (Pose.Lying, Pose.Sitting) => ["stand", "sit"],
             _ => []
         };
+        poseTransition = parts.Where(pet.Has).ToArray();
         poseTransitionEnd = poseStart + poseTransition.Sum(pet.Duration);
     }
 
@@ -62,10 +64,10 @@ internal sealed partial class PetWindow
         petMotionStart = now;
     }
 
-    private (string, double) BuiltinFrame(string clip, double elapsed, double now)
+    private (string, double) MotionFrame(string clip, double elapsed, double now)
     {
         if (clip == HeldClip)
-            return (now < dragSwingUntil ? dragSwing : HeldClip, 0);
+            return (now < dragSwingUntil && pet.Has(dragSwing) ? dragSwing : HeldClip, elapsed);
         // 进食和通知有自己的时间轴，中断后不再续播旧姿势。
         if (stage is Stage.Eating or Stage.Burping || notice?.Clips.Contains(clip) == true)
         {
@@ -84,7 +86,7 @@ internal sealed partial class PetWindow
             }
         }
         if (clip == "idle")
-            elapsed = IdleTime(now);
+            elapsed = IdleTime(elapsed, now);
         else if (petMotion != "land")
         {
             nextBlink = nextGesture = 0;
@@ -97,11 +99,14 @@ internal sealed partial class PetWindow
         return (clip, elapsed);
     }
 
-    private double IdleTime(double now)
+    private double IdleTime(double elapsed, double now)
     {
+        // 没有独立眨眼和个性动作的形象按原有节奏播放待机，眨眼通常已画在待机帧里。
+        if (!pet.Has("blink") && pet.Gestures.Length == 0)
+            return elapsed;
         if (nextBlink == 0 || now >= nextBlink)
         {
-            if (nextBlink != 0 && petMotion != "land")
+            if (nextBlink != 0 && petMotion != "land" && pet.Has("blink"))
                 PlayPetMotion("blink", now);
             blinkCycleStart = now;
             // 为计时器下次采样留出余量，避免到达上限后再等一帧。
@@ -124,7 +129,9 @@ internal sealed partial class PetWindow
 
         // 眼皮帧以待机首帧为底。让呼吸或灯效在眨眼前回到首帧，避免切换时全身跳动。
         double progress = (now - blinkCycleStart) / (nextBlink - blinkCycleStart);
-        return progress * IdleCyclesPerBlink * pet.Duration("idle") + BlinkRestSeconds;
+        double idle = pet.Duration("idle");
+        int cycles = Math.Max(1, (int)((BlinkMinSeconds + BlinkMaxSeconds) / 2 / idle));
+        return progress * cycles * idle + BlinkRestSeconds;
     }
 
     private static double NextGestureTime(double now) =>

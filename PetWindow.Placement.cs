@@ -165,6 +165,7 @@ internal sealed partial class PetWindow
             SetPose(Pose.Sitting);
         press = (DesktopPointer(e), Now >= clicksIgnoredUntil);
         dragOrigin = origin;
+        lastDragX = 0;
         e.Handled = true;
     }
 
@@ -178,8 +179,9 @@ internal sealed partial class PetWindow
             return;
         dragging = true;
         displacedFrom = null;
-        if (pet.Builtin)
-            TrackDragSwing(dragOrigin.X + delta.X - origin.X);
+        // Follow the pointer, not the pet: the pet stops at the screen edge while the pointer goes on.
+        TrackDragSwing(delta.X - lastDragX);
+        lastDragX = delta.X;
         origin = PetLayout.ClampPet(dragOrigin + delta, Sprite, scale, Desktop);
         PositionWindow();
     }
@@ -210,7 +212,7 @@ internal sealed partial class PetWindow
         if (!dragging)
             return;
         dragging = false;
-        if (pet.Builtin)
+        if (pet.Has("land"))
             PlayPetMotion("land", Now);
         RecordInteraction();
         ArrangeOrbits();

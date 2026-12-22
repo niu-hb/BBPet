@@ -74,19 +74,22 @@ internal sealed partial class PetWindow
         if (pose != Pose.Walking)
             walkAnimationSeconds = 0;
         walkSpeed = 0;
-        returningHome = true;
         displacedFrom = null;
         walkTarget = HomeOrigin();
         // Save the destination now. Quitting on the way must not bring back the old position.
         config.Window = config.Window with { X = null, Y = null };
         save();
+        // Already there. Starting a walk first would make the pet stand up only to sit down again.
+        if (walkTarget == origin)
+        {
+            FinishReturnHome();
+            return;
+        }
+        returningHome = true;
         lastWalkFrame = Now;
         SetPose(Pose.Walking);
-        if (!returningHome)
-            return;
-        FaceWalkTarget();
-        if (walkTarget == origin)
-            FinishReturnHome();
+        if (returningHome)
+            FaceWalkTarget();
     }
 
     private void SetPose(Pose next)
@@ -94,8 +97,7 @@ internal sealed partial class PetWindow
         if (pose == next)
             return;
         poseStart = Now;
-        if (pet.Builtin)
-            BeginPoseTransition(pose, next);
+        BeginPoseTransition(pose, next);
         pose = next;
         RecordInteraction();
         if (next != Pose.Walking)
@@ -169,7 +171,7 @@ internal sealed partial class PetWindow
         double elapsed = Math.Min(now - lastWalkFrame, MaximumWalkStepSeconds);
         lastWalkFrame = now;
         // 起身期间先让脚掌落地，再按实际位移推进步态。
-        if (pet.Builtin && now < poseTransitionEnd)
+        if (now < poseTransitionEnd)
             return;
         Vector remaining = walkTarget - origin;
         double length = remaining.Length;
