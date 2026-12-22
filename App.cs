@@ -147,7 +147,7 @@ internal sealed partial class App : Application
         {
             pet.Notify(device, threshold);
             if (config.LowBattery.NotificationMode == BatteryNotificationMode.Always ||
-                (config.LowBattery.NotificationMode == BatteryNotificationMode.WhenPetHidden && !pet.IsVisible))
+                (config.LowBattery.NotificationMode == BatteryNotificationMode.WhenPetHidden && !pet.IsPresent))
                 tray?.ShowNotification("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）{device.ForecastLabel}");
         };
         monitor.ConnectionChanged += device =>
@@ -347,7 +347,7 @@ internal sealed partial class App : Application
         }
         config.Window = config.Window with { Hidden = true };
         pet.Collapse();
-        pet.Hide();
+        pet.Depart();
         Save();
     }
 
@@ -356,12 +356,12 @@ internal sealed partial class App : Application
         if (Dispatcher.HasShutdownStarted)
             return;
         pet.RecordInteraction();
+        pet.ClosePortal();
         config.Window = config.Window with { Hidden = false };
         RefreshFullscreen();
         if (!fullscreenSuppressed)
         {
-            if (!pet.IsVisible)
-                pet.Show();
+            pet.Arrive();
             pet.Activate();
         }
         Save();
@@ -394,7 +394,7 @@ internal sealed partial class App : Application
 
     private void StartWalk()
     {
-        if (!pet.IsVisible)
+        if (!pet.IsPresent)
             ShowPet();
         pet.StartWalk();
     }
@@ -402,7 +402,7 @@ internal sealed partial class App : Application
     private void ReturnHome()
     {
         pet.ReturnHome();
-        if (!pet.IsVisible)
+        if (!pet.IsPresent)
             ShowPet();
     }
 

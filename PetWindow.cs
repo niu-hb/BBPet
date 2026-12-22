@@ -57,6 +57,7 @@ internal sealed partial class PetWindow : Window
     private Point aggregatePosition;
     private (Point Start, bool SecondClick)? press;
     private double doubleClickUntil;
+    private readonly DispatcherTimer singleClickTimer = new();
     private Point dragOrigin;
     private Point origin;
     private Point? home;
@@ -108,6 +109,12 @@ internal sealed partial class PetWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         restTimer.Tick += Render;
         orbClickTimer.Tick += (_, _) => ShowClickedOrb();
+        singleClickTimer.Tick += (_, _) =>
+        {
+            singleClickTimer.Stop();
+            if (IsPresent)
+                Advance();
+        };
         viewport.Children.Add(scene);
         Content = viewport;
 
@@ -121,6 +128,7 @@ internal sealed partial class PetWindow : Window
         bubble.SetResourceReference(Plate.CutProperty, "ControlCut");
         speech.SetResourceReference(TextBlock.ForegroundProperty, "HudText");
         scene.Children.Add(image);
+        InitializePortal();
         InitializeTransformation();
         scene.Children.Add(bubble);
         scene.Children.Add(badge);
@@ -200,7 +208,7 @@ internal sealed partial class PetWindow : Window
             RecordInteraction();
         PetDefinition previousDefinition = pet;
         bool definitionChanged = !ReferenceEquals(previousDefinition, definition);
-        bool startTransformation = IsVisible &&
+        bool startTransformation = IsVisible && portal == Portal.Closed &&
             !string.Equals(pet.Config.Id, definition.Config.Id, StringComparison.OrdinalIgnoreCase);
         if (startTransformation)
             BeginTransformation();
@@ -515,11 +523,12 @@ internal sealed partial class PetWindow : Window
         if (smooth && !clock.ShouldRender(now))
         {
             TickTransformation(now);
+            TickPortal(now);
             return;
         }
         AdvanceAnimation(now);
         RestWhenIdle(now);
-        if (pose == Pose.Walking)
+        if (pose == Pose.Walking && portal == Portal.Closed)
             AdvanceWalk(now);
         RenderPet(now);
         TickTransformation(now);
@@ -527,6 +536,7 @@ internal sealed partial class PetWindow : Window
             orb.Tick(now);
         if (notice is not null || notices.Count != 0 || stage == Stage.Burping)
             UpdateLabels(now);
+        TickPortal(now);
     }
 
     private void AdvanceAnimation(double now)
@@ -589,6 +599,8 @@ internal sealed partial class PetWindow : Window
 
     private void UpdateLabels(double now)
     {
+        if (portal != Portal.Closed)
+            return;
         AdvanceNotices(now);
         bool low = notice?.Threshold is not null || visible.Any(x => x.Connected && x.Battery < config.LowBattery.ClearThreshold);
         string marker = low ? "!" : bluetooth == BluetoothState.Ready && allDevices.Count == 0 ? "?" : "";
@@ -632,6 +644,7 @@ internal sealed partial class PetWindow : Window
             RecordInteraction();
         else
         {
+            ClosePortal();
             if (transformationActive)
             {
                 EndTransformation();
@@ -648,7 +661,7 @@ internal sealed partial class PetWindow : Window
     private void SelectFrameSource()
     {
         bool next = IsVisible && (pose == Pose.Walking || stage is Stage.Eating or Stage.Burping ||
-            transformationActive);
+            transformationActive || portal != Portal.Closed);
         if (next && !smooth)
         {
             lastWalkFrame = Now;

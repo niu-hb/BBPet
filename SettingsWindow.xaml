@@ -589,7 +589,7 @@
                                 <TextBlock Text="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。单击某个电量球可查看该设备的电量详情，双击则只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、刷新和打开设置。双击宠物也可以隐藏。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、刷新和打开设置。双击宠物，它会被吸入黑洞并隐藏。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。这些都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>

@@ -10,6 +10,7 @@ internal sealed partial class PetWindow
 {
     private const int ExtendedStyle = -20;
     private const int ToolWindowStyle = 0x80;
+    private static readonly TimeSpan SingleClickDelay = TimeSpan.FromMilliseconds(300);
 
     // ShowInTaskbar alone still lists the pet in Alt+Tab.
     protected override void OnSourceInitialized(EventArgs e)
@@ -134,6 +135,8 @@ internal sealed partial class PetWindow
         }
         if (transformationActive)
             bounds.Union(transformationBounds);
+        if (portal != Portal.Closed)
+            bounds.Union(portalBounds);
         bounds.Inflate(PetLayout.Padding, PetLayout.Padding);
         windowBounds = bounds;
         Canvas.SetLeft(scene, -bounds.Left * scale);
@@ -164,6 +167,8 @@ internal sealed partial class PetWindow
         if (pose != Pose.Sitting)
             SetPose(Pose.Sitting);
         press = (DesktopPointer(e), Now < doubleClickUntil);
+        // This press belongs to a double-click or starts a drag. Neither should carry out the click before it.
+        singleClickTimer.Stop();
         dragOrigin = origin;
         lastDragX = 0;
         e.Handled = true;
@@ -201,9 +206,12 @@ internal sealed partial class PetWindow
         else if (clicked)
         {
             // ClickCount restarts when the window moves under the pointer, which happens whenever orbs appear.
-            // Recognize the double-click by time instead. The first click takes effect at once, so that it never lags.
+            // Recognize the double-click by time instead.
             doubleClickUntil = Now + DoubleClickTime.TotalSeconds;
-            Advance();
+            // Waiting for the whole double-click time would make every click feel slow. Most second clicks come sooner,
+            // and a later one still hides the pet.
+            singleClickTimer.Interval = DoubleClickTime < SingleClickDelay ? DoubleClickTime : SingleClickDelay;
+            singleClickTimer.Start();
         }
         e.Handled = true;
     }

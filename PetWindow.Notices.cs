@@ -48,7 +48,7 @@ internal sealed partial class PetWindow
 
     private void Say(Notice next)
     {
-        if (!IsVisible)
+        if (!IsPresent)
             return;
         notices.Enqueue(next);
         UpdateLabels(Now);
