@@ -49,10 +49,13 @@ internal sealed record FrameSettings(FrameMode Mode = FrameMode.Fixed, int Fixed
 }
 internal sealed record WindowSettings(double? X = null, double? Y = null,
     ScaleLevel ScaleLevel = ScaleLevel.Medium, bool Hidden = false, bool HideInFullscreen = true,
-    int IdleLieMinutes = WindowSettings.DefaultIdleLieMinutes)
+    int IdleLieMinutes = WindowSettings.DefaultIdleLieMinutes, int SleepMinutes = WindowSettings.DefaultSleepMinutes)
 {
     public const int DefaultIdleLieMinutes = 5;
-    public const int MaximumIdleLieMinutes = 1440;
+    public const int DefaultSleepMinutes = 5;
+    public const int MaximumRestMinutes = 1440;
+    public bool IsValid() => IdleLieMinutes is >= 0 and <= MaximumRestMinutes &&
+        SleepMinutes is >= 0 and <= MaximumRestMinutes;
 }
 internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold = 20, int CooldownMinutes = 30,
     BatteryNotificationMode NotificationMode = BatteryNotificationMode.WhenPetHidden)
@@ -103,7 +106,7 @@ internal sealed class Configuration
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(CurrentPet) ||
             PetRotation?.IsValid() != true || PetSchedule?.IsValid() != true || Visibility is null || Polling?.IsValid() != true || FrameRate?.IsValid() != true ||
-            Window is null || Window.IdleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes ||
+            Window?.IsValid() != true ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
             Devices.MutedConnections is null || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||

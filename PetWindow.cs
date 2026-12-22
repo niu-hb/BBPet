@@ -153,6 +153,10 @@ internal sealed partial class PetWindow : Window
         SetPose(Pose.Lying);
     }
 
+    // Lying down counts as an interaction, so the wait starts when the pet lies down or is disturbed there.
+    private bool IsAsleep(double now) => config.Window.SleepMinutes is > 0 and var minutes && pet.Has("sleep") &&
+        now - lastInteraction >= TimeSpan.FromMinutes(minutes).TotalSeconds;
+
     public void SetFullscreenSuppressed(bool suppressed)
     {
         fullscreenSuppressed = suppressed;
@@ -543,7 +547,7 @@ internal sealed partial class PetWindow : Window
             _ when pose == Pose.Walking => "walk",
             _ when dragging && pet.Config.Animations.ContainsKey(HeldClip) => HeldClip,
             _ when noticeClip is not null && notice!.Wakes => noticeClip,
-            Stage.Idle when pose == Pose.Lying => pet.Config.Animations.ContainsKey("lie") ? "lie" : "sleep",
+            Stage.Idle when pose == Pose.Lying => pet.Has("lie") && !IsAsleep(now) ? "lie" : "sleep",
             _ when noticeClip is not null => noticeClip,
             _ when bluetooth == BluetoothState.NoAdapter => "sleep",
             _ when bluetooth == BluetoothState.RadioOff => "look",

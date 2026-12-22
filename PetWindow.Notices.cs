@@ -82,6 +82,9 @@ internal sealed partial class PetWindow
     {
         noticeStart = now;
         noticeUntil = now + (notice?.Seconds ?? 0);
+        // A reminder wakes the pet, which then stays awake for a while.
+        if (pose == Pose.Lying && notice?.Wakes == true)
+            RecordInteraction();
     }
 
     // Rubbing the head back and forth without a button pressed counts as petting.

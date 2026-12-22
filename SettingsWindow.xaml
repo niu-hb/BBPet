@@ -566,6 +566,9 @@
                                 <Label Target="{Binding ElementName=IdleLieMinutes}" Content="无交互后自动卧趴（分钟）" Padding="0,0,0,4" Margin="0,10,0,0" />
                                 <TextBox x:Name="IdleLieMinutes" />
                                 <TextBlock Text="卧趴时会收起展开的电量球。填 0 可关闭自动卧趴。" Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
+                                <Label Target="{Binding ElementName=SleepMinutes}" Content="卧趴后入睡（分钟）" Padding="0,0,0,4" Margin="0,10,0,0" />
+                                <TextBox x:Name="SleepMinutes" />
+                                <TextBlock Text="单击、摸头或收到自定义提醒时会醒来。填 0 则一直趴着不睡。" Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate x:Name="StartupCard" Style="{StaticResource Card}">
@@ -587,7 +590,7 @@
                                 <TextBlock Text="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、刷新和打开设置。宠物隐藏后，双击托盘图标可重新显示。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。两项都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
+                                <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。这些都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">

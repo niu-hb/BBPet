@@ -76,6 +76,7 @@ public partial class SettingsWindow : Window
         InitializeReminders();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
         IdleLieMinutes.Text = config.Window.IdleLieMinutes.ToString();
+        SleepMinutes.Text = config.Window.SleepMinutes.ToString();
         InitializeShortcuts();
         StartWatchingPets();
         Closed += (_, _) =>
@@ -222,12 +223,9 @@ public partial class SettingsWindow : Window
 
     private void SaveSettings(object sender, RoutedEventArgs e)
     {
-        if (!int.TryParse(IdleLieMinutes.Text, out int idleLieMinutes) ||
-            idleLieMinutes is < 0 or > WindowSettings.MaximumIdleLieMinutes)
-        {
-            Reject(GeneralTab, IdleLieMinutes, $"自动卧趴需为 0–{WindowSettings.MaximumIdleLieMinutes} 分钟的整数。");
+        if (!TryReadRestMinutes(IdleLieMinutes, "自动卧趴", out int idleLieMinutes) ||
+            !TryReadRestMinutes(SleepMinutes, "入睡", out int sleepMinutes))
             return;
-        }
 
         if (!int.TryParse(Expanded.Text, out int expanded) || !int.TryParse(Active.Text, out int active) ||
             !int.TryParse(Idle.Text, out int idle) || !new PollingSettings(expanded, active, idle).IsValid())
@@ -257,7 +255,8 @@ public partial class SettingsWindow : Window
             {
                 ScaleLevel = (ScaleLevel)Scale.SelectedValue,
                 HideInFullscreen = HideInFullscreen.IsChecked == true,
-                IdleLieMinutes = idleLieMinutes
+                IdleLieMinutes = idleLieMinutes,
+                SleepMinutes = sleepMinutes
             },
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),
@@ -274,6 +273,14 @@ public partial class SettingsWindow : Window
         ApplySavedSettings(draft);
         apply();
         Close();
+    }
+
+    private bool TryReadRestMinutes(TextBox source, string name, out int minutes)
+    {
+        if (int.TryParse(source.Text, out minutes) && minutes is >= 0 and <= WindowSettings.MaximumRestMinutes)
+            return true;
+        Reject(GeneralTab, source, $"{name}需为 0–{WindowSettings.MaximumRestMinutes} 分钟的整数。");
+        return false;
     }
 
     private void ApplySavedSettings(Configuration draft)
