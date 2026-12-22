@@ -28,8 +28,9 @@ internal sealed partial class App : Application
     private PetWindow pet = null!;
     private TrayIcon? tray;
     private readonly BatteryHistory history = new();
-    private TrayBatteryPanel? batteryPanel;
+    private BatteryDetailPanel? batteryPanel;
     private TrayMenuWindow? batteryWindow;
+    private string? batteryDevice;
     private PetHotkeys? hotkeys;
     private SettingsWindow? settings;
     private EventWaitHandle? activate;
@@ -119,7 +120,7 @@ internal sealed partial class App : Application
         history.Load();
         monitor = new(config, history, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
-        pet = new(config, definition, Save, monitor.RequestRefresh);
+        pet = new(config, definition, Save, monitor.RequestRefresh, HidePet, OpenBatteryDetails);
         petRotationTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
         petRotationTimer.Tick += (_, _) => AutoSwitchPet();
         pet.Closing += (_, e) =>
@@ -140,7 +141,7 @@ internal sealed partial class App : Application
             settings?.UpdateDeviceDetails(devices);
             tray?.UpdateTip(TrayBatteryTip.Build(devices, state, config.Visibility));
             if (batteryWindow?.IsVisible == true)
-                batteryPanel!.Update(devices, state, config.Visibility, config.LowBattery.ClearThreshold);
+                UpdateBatteryDetails();
         };
         monitor.Alert += (device, threshold) =>
         {
@@ -231,8 +232,6 @@ internal sealed partial class App : Application
 
     private Action PopulateMenu(ItemsControl menu, bool trayMenu)
     {
-        if (trayMenu)
-            Add("查看电量", "\uE83F", () => OpenBatteryPanel(menu.PointToScreen(new Point(menu.ActualWidth, 0))));
         MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
         Add("开始散步", "\uE805", StartWalk);
         Add("原地卧趴", "\uE769", pet.StopWalk);
@@ -281,23 +280,28 @@ internal sealed partial class App : Application
         }
     }
 
-    private void OpenBatteryPanel(Point anchor)
+    private void OpenBatteryDetails(string id, Rect target)
     {
+        if (monitor.Devices.All(x => x.Id != id))
+            return;
         if (batteryWindow is null)
         {
             batteryPanel = new(MenuStyles, history, monitor.RequestRefresh);
-            batteryWindow = new(batteryPanel,
-                () => batteryPanel.Update(monitor.Devices, monitor.State, config.Visibility, config.LowBattery.ClearThreshold),
-                "蓝电兽 · 蓝牙电量");
+            batteryWindow = new(batteryPanel, UpdateBatteryDetails, "蓝电兽 · 电量详情");
         }
+        batteryDevice = id;
+        batteryWindow.Hide();
+        batteryWindow.OpenBeside(target);
+        monitor.RequestRefresh();
+    }
 
-        // The menu closes on Click. Activate the panel once that input has finished routing.
-        // BeginInvoke reports failures to the unhandled exception handler. InvokeAsync would hide them in its task.
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-        {
-            batteryWindow.OpenAt((int)anchor.X, (int)anchor.Y);
-            monitor.RequestRefresh();
-        });
+    private void UpdateBatteryDetails()
+    {
+        if (monitor.Devices.FirstOrDefault(x => x.Id == batteryDevice) is { } device)
+            batteryPanel!.Update(device, config.LowBattery.ClearThreshold);
+        else
+            // Unpaired, or Bluetooth was turned off. The orbs are gone as well.
+            batteryWindow!.Hide();
     }
 
     private void ToggleAutoStart()
@@ -325,6 +329,13 @@ internal sealed partial class App : Application
     {
         exiting = true;
         Shutdown(code);
+    }
+
+    // Without the tray icon nothing could bring the pet back.
+    private void HidePet()
+    {
+        if (tray?.IsRegistered == true && !config.Window.Hidden)
+            TogglePet();
     }
 
     private void TogglePet()

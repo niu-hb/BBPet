@@ -12,7 +12,7 @@ internal sealed class TrayMenuWindow : Window
 {
     private const uint KeepSizeOrderAndActivation = 0x0001 | 0x0004 | 0x0010;
     private readonly Action prepare;
-    private (int X, int Y) anchor;
+    private Rect anchor;
 
     public TrayMenuWindow(FrameworkElement content, Action prepare, string title = "蓝电兽 · 托盘菜单")
     {
@@ -37,7 +37,7 @@ internal sealed class TrayMenuWindow : Window
         SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (IsVisible)
-                PositionAt(anchor.X, anchor.Y);
+                PositionBeside(anchor);
         });
         AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) =>
         {
@@ -54,34 +54,39 @@ internal sealed class TrayMenuWindow : Window
         };
     }
 
-    public void OpenAt(int x, int y)
+    public void OpenAt(int x, int y) => OpenBeside(new Rect(x, y, 0, 0));
+
+    // The target is given in screen pixels.
+    public void OpenBeside(Rect target)
     {
         if (IsVisible)
             return;
-        anchor = (x, y);
+        anchor = target;
         prepare();
         // A real foreground window stays open after Explorer releases its mouse capture.
         // Position the transparent window before revealing it to avoid a flash at its old position.
         Opacity = 0;
         Show();
         UpdateLayout();
-        PositionAt(x, y);
+        PositionBeside(target);
         Opacity = 1;
         Activate();
         ((FrameworkElement)Content).Focus();
     }
 
-    private void PositionAt(int x, int y)
+    private void PositionBeside(Rect target)
     {
+        int x = (int)target.Right;
+        int y = (int)target.Top;
         IntPtr hwnd = new WindowInteropHelper(this).Handle;
-        if (GetWindowRect(hwnd, out var bounds) && MonitorWorkArea.At(new Point(x, y)) is { } work)
+        if (GetWindowRect(hwnd, out var bounds) && MonitorWorkArea.At(target.TopLeft) is { } work)
         {
             int width = bounds.Right - bounds.Left;
             int height = bounds.Bottom - bounds.Top;
             if (x + width > work.Right)
-                x -= width;
+                x = (int)target.Left - width;
             if (y + height > work.Bottom)
-                y -= height;
+                y = (int)target.Bottom - height;
             x = Math.Max((int)work.Left, x);
             y = Math.Max((int)work.Top, y);
         }

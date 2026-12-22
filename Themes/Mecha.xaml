@@ -133,8 +133,6 @@
         <GradientStop Color="#B4C2D0" Offset="0.12" />
         <GradientStop Color="#DCE4EB" Offset="1" />
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="ScrollGrip" Color="#A9B8C7" />
-    <SolidColorBrush x:Key="ScrollGripHover" Color="#7E92A6" />
 
     <!-- Pet bubble -->
     <LinearGradientBrush x:Key="HudFill" StartPoint="0,0" EndPoint="0,1">

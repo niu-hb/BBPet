@@ -29,6 +29,8 @@ internal sealed partial class PetWindow : Window
     private readonly Configuration config;
     private readonly Action save;
     private readonly Action refresh;
+    private readonly Action hide;
+    private readonly Action<string, Rect> showDetails;
     private readonly Canvas viewport = new() { ClipToBounds = true };
     private readonly Canvas scene = new() { Width = SceneWidth, Height = SceneHeight };
     private readonly Image image = new() { Cursor = Cursors.Hand, Stretch = Stretch.Fill };
@@ -53,8 +55,8 @@ internal sealed partial class PetWindow : Window
     private double movingStart;
     private double movingStartOpacity;
     private Point aggregatePosition;
-    private (Point Start, bool CanClick)? press;
-    private double clicksIgnoredUntil;
+    private (Point Start, bool SecondClick)? press;
+    private double doubleClickUntil;
     private Point dragOrigin;
     private Point origin;
     private Point? home;
@@ -81,12 +83,15 @@ internal sealed partial class PetWindow : Window
     private double lastInteraction;
     private TimeSpan? lastRendering;
 
-    public PetWindow(Configuration config, PetDefinition pet, Action save, Action refresh)
+    public PetWindow(Configuration config, PetDefinition pet, Action save, Action refresh,
+        Action hide, Action<string, Rect> showDetails)
     {
         this.config = config;
         this.pet = pet;
         this.save = save;
         this.refresh = refresh;
+        this.hide = hide;
+        this.showDetails = showDetails;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
@@ -102,6 +107,7 @@ internal sealed partial class PetWindow : Window
         Title = "蓝电兽 BBPet";
         WindowStartupLocation = WindowStartupLocation.Manual;
         restTimer.Tick += Render;
+        orbClickTimer.Tick += (_, _) => ShowClickedOrb();
         viewport.Children.Add(scene);
         Content = viewport;
 
@@ -336,7 +342,7 @@ internal sealed partial class PetWindow : Window
             var position = positions[i];
             var orb = new BatteryOrb(visible[i], config.LowBattery.ClearThreshold);
             orbs.Add(visible[i].Id, (orb, position));
-            EatOnClick(orb, visible[i].Id);
+            HandleClicks(orb, visible[i].Id);
             Attach(orb, position);
         }
         if (total > VisibleLimit)
@@ -432,7 +438,14 @@ internal sealed partial class PetWindow : Window
             {
                 Text = $"{device.Name}   {device.Status}", Foreground = Theme.Brush("HudText"),
                 Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap,
-                ToolTip = details
+                ToolTip = details, Cursor = Cursors.Hand
+            };
+            // These devices have no orb of their own, so a single click is all they need.
+            item.MouseLeftButtonUp += (_, _) =>
+            {
+                overflow.IsOpen = false;
+                if (aggregate is not null)
+                    showDetails(device.Id, ScreenBounds(aggregate));
             };
             item.ToolTipOpening += (_, _) => details.Content =
                 BatteryOrb.DetailText(visible.FirstOrDefault(x => x.Id == device.Id) ?? device);

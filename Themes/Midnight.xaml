@@ -75,8 +75,6 @@
     <SolidColorBrush x:Key="MenuGlyphDisabled" Color="#7894B0" />
     <SolidColorBrush x:Key="MenuHover" Color="#22405D" />
     <SolidColorBrush x:Key="MenuDivider" Color="#2C4C68" />
-    <SolidColorBrush x:Key="ScrollGrip" Color="#34516D" />
-    <SolidColorBrush x:Key="ScrollGripHover" Color="#4F7A9C" />
 
     <!-- Pet bubble -->
     <SolidColorBrush x:Key="HudFill" Color="#0D1728" />

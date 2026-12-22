@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace BBPet;
 
@@ -10,6 +11,8 @@ internal sealed partial class PetWindow
     // Eaten devices keep their empty place until the pet collapses, so refreshes do not move or restore orbs.
     private readonly HashSet<string> eaten = [];
     private bool eatingSelected;
+    private readonly DispatcherTimer orbClickTimer = new();
+    private string? clickedOrb;
 
     private static double EatDuration(PetDefinition definition) =>
         Math.Max(MinimumEatSeconds, definition.Duration("eat"));
@@ -54,15 +57,37 @@ internal sealed partial class PetWindow
         BeginBite(Now);
     }
 
-    private void EatOnClick(BatteryOrb orb, string id)
+    // One click shows the details, two clicks feed the orb to the pet.
+    private void HandleClicks(BatteryOrb orb, string id)
     {
         orb.Cursor = Cursors.Hand;
         orb.MouseLeftButtonUp += (_, e) =>
         {
-            EatSelected(id);
+            bool second = orbClickTimer.IsEnabled && clickedOrb == id;
+            orbClickTimer.Stop();
+            if (second)
+                EatSelected(id);
+            else
+            {
+                // Wait for a possible second click. Otherwise the details would flash up before every meal.
+                clickedOrb = id;
+                orbClickTimer.Interval = DoubleClickTime;
+                orbClickTimer.Start();
+            }
             e.Handled = true;
         };
     }
+
+    private void ShowClickedOrb()
+    {
+        orbClickTimer.Stop();
+        // A refresh may have replaced the orb, and the pet may have eaten or hidden it.
+        if (IsVisible && clickedOrb is { } id && orbs.TryGetValue(id, out var item))
+            showDetails(id, ScreenBounds(item.Orb));
+    }
+
+    private static Rect ScreenBounds(BatteryOrb orb) =>
+        new(orb.PointToScreen(new Point(0, 0)), orb.PointToScreen(new Point(BatteryOrb.Diameter, BatteryOrb.Diameter)));
 
     private void EatSelected(string id)
     {
