@@ -1,30 +1,29 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
-using ShapePath = System.Windows.Shapes.Path;
 
 namespace BBPet;
 
+// Changing the form: a line of light turns the old pet into a hologram on its way up and builds the new one on its way down.
 internal sealed partial class PetWindow
 {
     private const double TransformationSeconds = 1.0;
     private const double GlowPadding = 16;
     private const double ChevronDepth = 36;
-    private const double GlowBlurRadius = 6;
-    private const double PeakGlowOpacity = 0.75;
-    private const double Halfway = 0.5;
-    private const double GlowWidth = 12;
-    private const double HighlightWidth = 3;
+    private const double SweepUpEnd = 0.42;
+    private const double SweepDownStart = 0.56;
+    private const double FlashStart = 0.84;
+    private const double FlashOpacity = 0.25;
+    private const double BeamFade = 0.1;
+    private const double ScanLineSpeed = 60;
     private readonly Image previousAppearance = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
-    private readonly Canvas glowLayer = new() { Width = SceneWidth, Height = SceneHeight, IsHitTestVisible = false };
-    private readonly Rectangle glowBody = new() { Fill = Brushes.White, IsHitTestVisible = false };
-    private readonly ShapePath glowBeam = new() { Stroke = Brushes.DeepSkyBlue, StrokeThickness = GlowWidth,
-        StrokeLineJoin = PenLineJoin.Round, Effect = new BlurEffect { Radius = GlowBlurRadius }, IsHitTestVisible = false };
-    private readonly ShapePath glowHighlight = new() { Stroke = Brushes.White, StrokeThickness = HighlightWidth,
-        StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
-    private readonly ImageBrush silhouetteMask = new() { Stretch = Stretch.Fill };
+    private readonly Hologram previousHologram = new();
+    private readonly Hologram hologram = new();
+    private readonly Canvas hologramLayer = new() { Width = SceneWidth, Height = SceneHeight, IsHitTestVisible = false };
+    private readonly ScanBeam beam = new();
+    private readonly Rectangle flash = new() { Fill = Brushes.White, IsHitTestVisible = false };
+    private readonly ImageBrush flashMask = new() { Stretch = Stretch.Fill };
     private bool transformationActive;
     private double transformationStart;
     private Rect previousAppearanceBounds;
@@ -32,19 +31,16 @@ internal sealed partial class PetWindow
 
     private void InitializeTransformation()
     {
-        glowBody.OpacityMask = silhouetteMask;
-        glowLayer.Children.Add(glowBody);
-        previousAppearance.Visibility = glowLayer.Visibility = glowBeam.Visibility =
-            glowHighlight.Visibility = Visibility.Collapsed;
-        scene.Children.Add(previousAppearance);
-        scene.Children.Add(glowLayer);
-        scene.Children.Add(glowBeam);
-        scene.Children.Add(glowHighlight);
-        Panel.SetZIndex(previousAppearance, 1);
-        // Keep the transformation over the pet and below its interactive battery orbs and labels.
-        Panel.SetZIndex(glowLayer, 1);
-        Panel.SetZIndex(glowBeam, 1);
-        Panel.SetZIndex(glowHighlight, 1);
+        flash.OpacityMask = flashMask;
+        hologramLayer.Children.Add(hologram);
+        hologramLayer.Children.Add(previousHologram);
+        foreach (FrameworkElement layer in new FrameworkElement[] { previousAppearance, hologramLayer, flash, beam })
+        {
+            layer.Visibility = Visibility.Collapsed;
+            scene.Children.Add(layer);
+            // Keep the transformation over the pet and below its interactive battery orbs and labels.
+            Panel.SetZIndex(layer, 1);
+        }
     }
 
     private void BeginTransformation()
@@ -57,14 +53,14 @@ internal sealed partial class PetWindow
         }
         transformationStart = Now;
         transformationActive = true;
-        previousAppearance.Visibility = glowLayer.Visibility = glowBeam.Visibility =
-            glowHighlight.Visibility = Visibility.Visible;
-        glowLayer.Clip = Geometry.Empty;
-        glowBeam.Opacity = glowHighlight.Opacity = 0;
+        previousAppearance.Visibility = hologramLayer.Visibility = flash.Visibility = beam.Visibility = Visibility.Visible;
+        previousAppearance.Opacity = 1;
+        hologramLayer.Clip = Geometry.Empty;
+        flash.Opacity = beam.Opacity = 0;
         image.Opacity = 0;
     }
 
-    private static void CopyImagePlacement(Image source, FrameworkElement target)
+    internal static void CopyImagePlacement(Image source, FrameworkElement target)
     {
         target.Width = source.Width;
         target.Height = source.Height;
@@ -109,49 +105,59 @@ internal sealed partial class PetWindow
             return;
         }
 
-        bool revealing = progress >= Halfway;
-        double phase = (revealing ? progress - Halfway : progress) / Halfway;
+        bool covered = progress >= SweepUpEnd;
+        bool revealing = progress >= SweepDownStart;
+        double exchange = Phase(progress, SweepUpEnd, SweepDownStart);
+        // Beneath the holograms, so neither pet may be there while they fade into each other.
+        previousAppearance.Opacity = covered ? 0 : 1;
         if (revealing)
         {
             image.Opacity = 1;
             previousAppearance.Visibility = Visibility.Collapsed;
         }
+        double shift = progress * ScanLineSpeed;
+        if (!revealing)
+            previousHologram.Show(previousAppearance, shift);
+        if (covered)
+            hologram.Show(image, shift);
+        // The new one fades in below the old one, so that they never become transparent together.
+        previousHologram.Opacity = 1 - EaseIn(exchange);
+        hologram.Opacity = EaseOut(exchange);
 
-        Image silhouette = revealing ? image : previousAppearance;
-        CopyImagePlacement(silhouette, glowBody);
-        silhouetteMask.ImageSource = silhouette.Source;
-        double centerY = transformationBounds.Bottom + ChevronDepth -
-            (transformationBounds.Height + ChevronDepth) * phase;
-        double edgeY = centerY - ChevronDepth;
-        Point left = new(transformationBounds.Left + GlowPadding / 2, edgeY);
-        Point center = new((transformationBounds.Left + transformationBounds.Right) / 2, centerY);
-        Point right = new(transformationBounds.Right - GlowPadding / 2, edgeY);
-        var edge = new StreamGeometry();
-        using (var context = edge.Open())
-        {
-            context.BeginFigure(left, false, false);
-            context.LineTo(center, true, false);
-            context.LineTo(right, true, false);
-        }
-        edge.Freeze();
-        glowBeam.Data = glowHighlight.Data = edge;
-        double intensity = revealing ? 1 - phase : phase;
-        glowBeam.Opacity = intensity * PeakGlowOpacity;
-        glowHighlight.Opacity = intensity;
-        // The V-shaped front covers the old silhouette below it, then reveals the new one from below.
-        double closingY = revealing ? transformationBounds.Top - ChevronDepth : transformationBounds.Bottom + ChevronDepth;
-        var mask = new StreamGeometry();
-        using (var context = mask.Open())
+        MoveBeam(progress, EaseInOut(Phase(progress, 0, SweepUpEnd)) - EaseInOut(Phase(progress, SweepDownStart, 1)), revealing);
+        flash.Opacity = FlashOpacity * Math.Sin(Math.PI * Phase(progress, FlashStart, 1));
+        flashMask.ImageSource = image.Source;
+        CopyImagePlacement(image, flash);
+    }
+
+    // Height is 0 below the pet and 1 above it.
+    private void MoveBeam(double progress, double height, bool down)
+    {
+        // At both ends the whole V has passed the pet and is still inside the window.
+        double lowest = transformationBounds.Bottom - GlowPadding;
+        double highest = transformationBounds.Top + GlowPadding + ChevronDepth;
+        double tipY = lowest + (highest - lowest) * height;
+        Point left = new(transformationBounds.Left + GlowPadding / 2, tipY - ChevronDepth);
+        Point tip = new((transformationBounds.Left + transformationBounds.Right) / 2, tipY);
+        Point right = new(transformationBounds.Right - GlowPadding / 2, tipY - ChevronDepth);
+        beam.Show(left, tip, right, progress, down ? -1 : 1);
+        beam.Opacity = Math.Min(Phase(progress, 0, BeamFade), 1 - Phase(progress, 1 - BeamFade, 1));
+
+        double bottom = transformationBounds.Bottom + ChevronDepth;
+        var below = new StreamGeometry();
+        using (var context = below.Open())
         {
             context.BeginFigure(left, true, true);
-            context.LineTo(center, true, false);
+            context.LineTo(tip, true, false);
             context.LineTo(right, true, false);
-            context.LineTo(new Point(right.X, closingY), true, false);
-            context.LineTo(new Point(left.X, closingY), true, false);
+            context.LineTo(new Point(right.X, bottom), true, false);
+            context.LineTo(new Point(left.X, bottom), true, false);
         }
-        mask.Freeze();
-        glowLayer.Clip = mask;
+        below.Freeze();
+        hologramLayer.Clip = below;
     }
+
+    private static double EaseInOut(double value) => value * value * (3 - 2 * value);
 
     private void EndTransformation()
     {
@@ -159,8 +165,9 @@ internal sealed partial class PetWindow
             return;
         transformationActive = false;
         image.Opacity = 1;
-        previousAppearance.Visibility = glowLayer.Visibility = glowBeam.Visibility =
-            glowHighlight.Visibility = Visibility.Collapsed;
-        previousAppearance.Source = silhouetteMask.ImageSource = null;
+        previousAppearance.Visibility = hologramLayer.Visibility = flash.Visibility = beam.Visibility = Visibility.Collapsed;
+        previousAppearance.Source = flashMask.ImageSource = null;
+        previousHologram.Clear();
+        hologram.Clear();
     }
 }
