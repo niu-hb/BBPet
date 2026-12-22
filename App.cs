@@ -425,7 +425,7 @@ internal sealed partial class App : Application
     private void OnPowerChanged(object sender, PowerModeChangedEventArgs e)
     {
         if (e.Mode == PowerModes.Resume)
-            Dispatcher.BeginInvoke(monitor.RequestRefresh);
+            Dispatcher.BeginInvoke(monitor.Resume);
     }
 
     // WPF refreshes its cached screen metrics from the same notification. Let that finish first.

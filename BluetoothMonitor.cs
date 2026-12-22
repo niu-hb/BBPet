@@ -23,7 +23,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     private static readonly TimeSpan MinimumUsageGap = TimeSpan.FromMinutes(10);
     // Long enough to skip short dropouts and to read the battery of a device that just connected.
     private static readonly TimeSpan ConnectionSettleTime = TimeSpan.FromSeconds(4);
-    private static readonly TimeSpan StartupQuietTime = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ReconnectQuietTime = TimeSpan.FromSeconds(15);
 
     private sealed record Endpoint(DeviceInformation Information, bool IsBle, DeviceWatcher Watcher);
     private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses);
@@ -65,10 +65,19 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
 
     public void Start(Func<bool> expanded)
     {
-        quietUntil = DateTimeOffset.UtcNow + StartupQuietTime;
+        QuietConnections();
         StartWatcher(BluetoothDevice.GetDeviceSelectorFromPairingState(true), isBle: false);
         StartWatcher(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), isBle: true);
         _ = PollAsync(expanded, lifetime.Token);
+    }
+
+    // Every device drops out and comes back when the computer wakes up or Bluetooth is turned on again.
+    private void QuietConnections() => quietUntil = DateTimeOffset.UtcNow + ReconnectQuietTime;
+
+    public void Resume()
+    {
+        QuietConnections();
+        RequestRefresh();
     }
 
     public void RequestRefresh()
@@ -215,6 +224,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         state = await ReadAdapterStateAsync(cancellation);
         if (state != BluetoothState.Ready)
         {
+            QuietConnections();
             if (state is BluetoothState.NoAdapter or BluetoothState.RadioOff)
                 ObserveConnections(GroupDevices(forceOffline: true), DateTimeOffset.UtcNow);
             Publish([]);
