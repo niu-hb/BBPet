@@ -28,6 +28,18 @@ internal sealed class PetHotkeys : IDisposable
 
     public bool IsRegistered(HotkeyBinding binding) => registrations.ContainsKey(binding);
 
+    // Windows cannot tell whether a hotkey is taken without trying to register it.
+    public bool IsAvailable(HotkeyBinding binding)
+    {
+        if (IsRegistered(binding))
+            return true;
+        int id = Enumerable.Range(1, MaxApplicationId).First(x => !registrations.ContainsValue(x));
+        if (!TryRegister(id, binding))
+            return false;
+        Unregister(id);
+        return true;
+    }
+
     public string RetryMissing(HotkeySettings settings)
     {
         var failures = RegisterPending(settings, registrations);
@@ -67,7 +79,7 @@ internal sealed class PetHotkeys : IDisposable
         foreach (var binding in settings.Bindings().Where(x => !registrations.ContainsKey(x)))
         {
             int id = Enumerable.Range(1, MaxApplicationId).First(x => !registrations.ContainsValue(x) && !added.ContainsValue(x));
-            if (RegisterHotKey(source.Handle, id, (uint)binding.Modifiers | NoRepeat, (uint)KeyInterop.VirtualKeyFromKey(binding.Key)))
+            if (TryRegister(id, binding))
             {
                 added.Add(binding, id);
                 continue;
@@ -80,6 +92,9 @@ internal sealed class PetHotkeys : IDisposable
         }
         return errors.ToArray();
     }
+
+    private bool TryRegister(int id, HotkeyBinding binding) => RegisterHotKey(source.Handle, id,
+        (uint)binding.Modifiers | NoRepeat, (uint)KeyInterop.VirtualKeyFromKey(binding.Key));
 
     private void BindActions(HotkeySettings settings)
     {

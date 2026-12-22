@@ -1,6 +1,7 @@
 <Window x:Class="BBPet.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:BBPet"
         Title="蓝电兽 · 设置" Width="740" Height="540" MinWidth="620" MinHeight="440"
         WindowStartupLocation="CenterScreen" ThemeMode="Dark" Foreground="#DBEAFB"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="12">
@@ -535,19 +536,20 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
+                                <TextBlock Text="点击输入框，直接按下想用的组合键。字母、数字和符号需要搭配 Ctrl、Alt 或 Win，F1–F24 和多媒体键可以单独使用。按 Backspace 清除。"
+                                           Style="{StaticResource HelpBody}" Margin="0,0,0,8" />
                                 <ItemsControl x:Name="ShortcutList" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel>
                                                 <Label Content="{Binding Label}" Target="{Binding ElementName=ShortcutKey}" Padding="0" />
-                                                <UniformGrid Columns="2">
-                                                    <ComboBox Margin="0,4,8,0" ItemsSource="{Binding ModifierChoices}" DisplayMemberPath="Label"
-                                                              SelectedValuePath="Value" SelectedValue="{Binding Modifiers}" IsEnabled="{Binding Enabled}"
-                                                              AutomationProperties.Name="{Binding Label, StringFormat={}{0}修饰键}" />
-                                                    <ComboBox x:Name="ShortcutKey" Margin="0,4,0,0" ItemsSource="{Binding KeyChoices}" DisplayMemberPath="Label"
-                                                              SelectedValuePath="Value" SelectedValue="{Binding Key}"
-                                                              AutomationProperties.Name="{Binding Label, StringFormat={}{0}按键}" />
-                                                </UniformGrid>
+                                                <DockPanel Margin="0,4,0,0">
+                                                    <Button Content="清除" DockPanel.Dock="Right" Margin="8,0,0,0" Click="ClearShortcut"
+                                                            AutomationProperties.Name="{Binding Label, StringFormat={}清除{0}快捷键}" />
+                                                    <local:ShortcutBox x:Name="ShortcutKey" Shortcut="{Binding Shortcut}"
+                                                                       Style="{StaticResource {x:Type TextBox}}"
+                                                                       AutomationProperties.Name="{Binding Label, StringFormat={}{0}快捷键}" />
+                                                </DockPanel>
                                                 <TextBlock Text="{Binding Status}" Style="{StaticResource HelpBody}" Margin="0,2,0,8" />
                                             </StackPanel>
                                         </DataTemplate>

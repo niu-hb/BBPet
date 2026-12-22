@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 
 namespace BBPet;
 
@@ -12,23 +11,21 @@ public partial class SettingsWindow
 
     private sealed class ShortcutRow(string label, Action changed) : INotifyPropertyChanged
     {
-        private ShortcutModifiers modifiers;
-        private Key key;
+        private HotkeyBinding? shortcut;
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Label { get; } = label;
-        public Choice<ShortcutModifiers>[] ModifierChoices { get; } =
-            HotkeyBinding.ModifierChoices.Select(x => new Choice<ShortcutModifiers>(x, HotkeyBinding.ModifierLabel(x))).ToArray();
-        public Choice<Key>[] KeyChoices { get; } = HotkeyBinding.KeyChoices
-            .Select(x => new Choice<Key>(x, HotkeyBinding.KeyLabel(x))).Prepend(new(Key.None, "禁用")).ToArray();
-        public ShortcutModifiers Modifiers { get => modifiers; set { modifiers = value; changed(); } }
-        public Key Key { get => key; set { key = value; changed(); } }
-        public bool Enabled => key != Key.None;
         public string Status { get; private set; } = "";
-        public HotkeyBinding? Binding
+        public HotkeyBinding? Shortcut
         {
-            get => Enabled ? new(modifiers, key) : null;
-            set => (modifiers, key) = (value?.Modifiers ?? HotkeyBinding.ModifierChoices[0], value?.Key ?? Key.None);
+            get => shortcut;
+            set
+            {
+                shortcut = value;
+                changed();
+            }
         }
+
+        public void Load(HotkeyBinding? binding) => shortcut = binding;
 
         public void Update(string status)
         {
@@ -54,18 +51,31 @@ public partial class SettingsWindow
     private void ShowShortcuts(HotkeySettings shortcuts)
     {
         foreach (var (row, binding) in shortcutRows.Zip(shortcuts.Values()))
-            row.Binding = binding;
+            row.Load(binding);
         UpdateShortcutStatus();
     }
 
-    private HotkeySettings ReadShortcuts() => new(shortcutRows[0].Binding, shortcutRows[1].Binding,
-        shortcutRows[2].Binding, shortcutRows[3].Binding);
+    private HotkeySettings ReadShortcuts() => new(shortcutRows[0].Shortcut, shortcutRows[1].Shortcut,
+        shortcutRows[2].Shortcut, shortcutRows[3].Shortcut);
+
+    private void ClearShortcut(object sender, RoutedEventArgs e) =>
+        ((ShortcutRow)((FrameworkElement)sender).DataContext).Shortcut = null;
 
     private void UpdateShortcutStatus()
     {
         foreach (var (row, saved) in shortcutRows.Zip(config.Hotkeys.Values()))
-            row.Update(row.Binding is not { } binding ? "已禁用" : binding != saved ? "保存时检测占用" :
-                hotkeys.IsRegistered(binding) ? "已注册" : "未注册，可能被其他应用占用");
+            row.Update(ShortcutStatus(row, saved));
+    }
+
+    private string ShortcutStatus(ShortcutRow row, HotkeyBinding? saved)
+    {
+        if (row.Shortcut is not { } binding)
+            return "已禁用";
+        if (shortcutRows.FirstOrDefault(x => x != row && x.Shortcut == binding) is { } other)
+            return $"与「{other.Label}」重复";
+        if (binding == saved && hotkeys.IsRegistered(binding))
+            return "已注册";
+        return hotkeys.IsAvailable(binding) ? "可用，保存后生效" : "已被其他程序或 Windows 占用，请换一个";
     }
 
     private void UpdateShortcutHelp() => ShortcutHelp.Text = string.Join('\n',
