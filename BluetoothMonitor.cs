@@ -6,7 +6,8 @@ using Windows.Devices.Radios;
 
 namespace BBPet;
 
-internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> save, Dispatcher dispatcher) : IDisposable
+internal sealed partial class BluetoothMonitor(Configuration config, BatteryHistory history,
+    Func<bool> save, Dispatcher dispatcher) : IDisposable
 {
     private const string ConnectedProperty = "System.Devices.Aep.IsConnected";
     private const string ContainerProperty = "System.Devices.Aep.ContainerId";
@@ -468,8 +469,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
         reading.NextAttempt = default;
         // Usage changes with every reading. The checkpoint below decides when it is written.
         var longestGap = TimeSpan.FromSeconds(2 * Math.Max(config.Polling.ActiveIntervalSec, config.Polling.IdleIntervalSec));
-        config.Usage[group.Id] = BatteryUsage.Observe(config.Usage.GetValueOrDefault(group.Id), value, source, now,
-            longestGap > MinimumUsageGap ? longestGap : MinimumUsageGap);
+        if (longestGap < MinimumUsageGap)
+            longestGap = MinimumUsageGap;
+        config.Usage[group.Id] = BatteryUsage.Observe(config.Usage.GetValueOrDefault(group.Id), value, source, now, longestGap);
+        history.Observe(group.Id, value, now, longestGap);
         // Keep exact reading time in memory without rewriting the config on every fast poll.
         if (!config.Devices.Cache.TryGetValue(group.Id, out var previous) || previous.LastBattery != value ||
             previous.DisconnectedAt is not null || previous.Source != source ||
@@ -525,6 +528,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, Func<bool> 
     {
         if (dirty && save())
             dirty = false;
+        history.SaveWhenDue(DateTimeOffset.UtcNow);
     }
 
     public void Dispose()

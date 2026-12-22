@@ -27,6 +27,7 @@ internal sealed partial class App : Application
     private BluetoothMonitor monitor = null!;
     private PetWindow pet = null!;
     private TrayIcon? tray;
+    private readonly BatteryHistory history = new();
     private TrayBatteryPanel? batteryPanel;
     private TrayMenuWindow? batteryWindow;
     private PetHotkeys? hotkeys;
@@ -115,7 +116,8 @@ internal sealed partial class App : Application
         Theme.Apply(config.Theme);
         catalog = new();
         catalog.Refresh();
-        monitor = new(config, () => store.Save(config), Dispatcher);
+        history.Load();
+        monitor = new(config, history, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
         pet = new(config, definition, Save, monitor.RequestRefresh);
         petRotationTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
@@ -199,6 +201,7 @@ internal sealed partial class App : Application
         instancePathServer?.Dispose();
         activationWait?.Unregister(null);
         monitor?.Dispose();
+        history.Save();
         fullscreenTimer?.Stop();
         petRotationTimer?.Stop();
         reminderTimer?.Stop();
@@ -282,7 +285,7 @@ internal sealed partial class App : Application
     {
         if (batteryWindow is null)
         {
-            batteryPanel = new(MenuStyles, monitor.RequestRefresh);
+            batteryPanel = new(MenuStyles, history, monitor.RequestRefresh);
             batteryWindow = new(batteryPanel,
                 () => batteryPanel.Update(monitor.Devices, monitor.State, config.Visibility, config.LowBattery.ClearThreshold),
                 "蓝电兽 · 蓝牙电量");

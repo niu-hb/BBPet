@@ -3,8 +3,10 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace BBPet;
 
@@ -17,16 +19,25 @@ internal sealed class TrayBatteryPanel : Decorator
     private const double CaptionSize = 11;
     private const double GlyphSize = 14;
     private const double EmptyGlyphSize = 28;
+    private const double ChevronSize = 10;
+    private const string ExpandGlyph = "\uE70D";
+    private const string CollapseGlyph = "\uE70E";
     private const string RefreshGlyph = "";
     private const string BluetoothGlyph = "";
     private static readonly Duration SpinDuration = TimeSpan.FromMilliseconds(700);
     private static readonly FontFamily Glyphs = new("Segoe MDL2 Assets");
     private readonly StackPanel rows = new();
+    private readonly ResourceDictionary styles;
+    private readonly BatteryHistory history;
+    private Action rebuild = () => { };
+    private string? expanded;
     private readonly TextBlock summary = Label("", CaptionSize, "MutedText");
     private readonly RotateTransform spin = new();
 
-    public TrayBatteryPanel(ResourceDictionary styles, Action refresh)
+    public TrayBatteryPanel(ResourceDictionary styles, BatteryHistory history, Action refresh)
     {
+        this.styles = styles;
+        this.history = history;
         Focusable = true;
         FocusVisualStyle = null;
         Width = PanelWidth;
@@ -53,6 +64,8 @@ internal sealed class TrayBatteryPanel : Decorator
 
     public void Update(IReadOnlyList<BatteryDevice> devices, BluetoothState state, VisibilitySettings visibility, int lowLevel)
     {
+        rebuild = () => Update(devices, state, visibility, lowLevel);
+        string? focused = (Keyboard.FocusedElement as Button)?.Tag as string;
         var visible = devices.Where(x => BatteryDevice.ShouldShow(x, visibility.ConnectionScope, visibility.UnknownHandling)).ToArray();
         summary.Text = $"{visible.Length} 台设备 · {visible.Count(x => x.Connected)} 台已连接";
         summary.Visibility = visible.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -71,7 +84,15 @@ internal sealed class TrayBatteryPanel : Decorator
         }
 
         foreach (var device in visible)
-            rows.Children.Add(DeviceRow(device, lowLevel, isLast: device == visible[^1]));
+            rows.Children.Add(DeviceRow(device, lowLevel, focused, isLast: device == visible[^1]));
+    }
+
+    private void ToggleHistory(string id)
+    {
+        expanded = expanded == id ? null : id;
+        rebuild();
+        if (rows.Children.OfType<FrameworkElement>().FirstOrDefault(x => (string?)x.Tag == expanded) is { } row)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => row.BringIntoView());
     }
 
     private DockPanel BuildHeader(ResourceDictionary styles, Action refresh)
@@ -103,7 +124,7 @@ internal sealed class TrayBatteryPanel : Decorator
         return header;
     }
 
-    private static Plate DeviceRow(BatteryDevice device, int lowLevel, bool isLast)
+    private Plate DeviceRow(BatteryDevice device, int lowLevel, string? focused, bool isLast)
     {
         // The row already spells out everything in the orb's tooltip.
         var orb = new BatteryOrb(device, lowLevel)
@@ -133,14 +154,42 @@ internal sealed class TrayBatteryPanel : Decorator
         if (device.ForecastLabel is { } forecast)
             details.Children.Add(Label(forecast, CaptionSize, "MutedText"));
         var content = new DockPanel();
+        bool open = expanded == device.Id;
+        if (open)
+        {
+            var chart = new BatteryHistoryChart(history.Runs(device.Id)) { Margin = new Thickness(0, 8, 0, 0) };
+            DockPanel.SetDock(chart, Dock.Bottom);
+            content.Children.Add(chart);
+        }
         content.Children.Add(orb);
+        content.Children.Add(HistoryButton(device, open, focused == device.Id));
         content.Children.Add(details);
         var row = CreatePlate("DeviceFill", "CardEdge", "ControlCut");
         row.CornerRadius = new CornerRadius(8);
         row.Padding = new Thickness(9, 7, 10, 7);
         row.Margin = new Thickness(0, 0, 0, isLast ? 0 : RowSpacing);
         row.Child = content;
+        row.Tag = device.Id;
+        row.Cursor = Cursors.Hand;
+        row.MouseLeftButtonUp += (_, _) => ToggleHistory(device.Id);
         return row;
+    }
+
+    // Clicking anywhere on the row does the same. The button makes it visible and reachable by keyboard.
+    private Button HistoryButton(BatteryDevice device, bool open, bool focus)
+    {
+        var button = new Button
+        {
+            Content = Glyph(open ? CollapseGlyph : ExpandGlyph, ChevronSize), Tag = device.Id,
+            Style = (Style)styles["PanelIconButton"], VerticalAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(button, $"{(open ? "收起" : "查看")} {device.Name} 的电量历史");
+        button.Click += (_, _) => ToggleHistory(device.Id);
+        // Every reading rebuilds the rows, which must not take the keyboard focus away.
+        if (focus)
+            button.Loaded += (_, _) => button.Focus();
+        DockPanel.SetDock(button, Dock.Right);
+        return button;
     }
 
     private static Plate CreatePlate(string fill, string edge, string cut)

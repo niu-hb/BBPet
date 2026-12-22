@@ -611,7 +611,7 @@
                             <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
                                 <TextBlock Text="将鼠标悬停在电量球上查看读数时间。电量下降几次后，会按连接时长估算还能用多久。标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。右键托盘图标选择「查看电量」可查看设备列表，宠物隐藏时也能使用。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。右键托盘图标选择「查看电量」可查看设备列表，单击设备可展开最近 7 天的电量曲线，宠物隐藏时也能使用。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="电量降到提醒档位时，宠物会冒泡提示，也可以发送 Windows 通知。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>
