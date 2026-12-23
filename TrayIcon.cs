@@ -86,7 +86,8 @@ internal sealed class TrayIcon : IDisposable
     {
         var next = (Icon)replacement.Clone();
         var update = data;
-        update.ValidMembers = GuidFlag | IconDataMembers.Icon;
+        // Explorer drops the hover tip if an icon update does not ask for it again.
+        update.ValidMembers = GuidFlag | IconDataMembers.Icon | IconDataMembers.UseLegacyToolTips;
         update.IconHandle = next.Handle;
         if (IsRegistered && !ShellNotifyIcon(NotifyCommand.Modify, ref update))
             ConfigurationStore.Log("更新 Windows 托盘图标失败");
