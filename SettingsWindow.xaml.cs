@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -74,6 +73,7 @@ public partial class SettingsWindow : Window
         InitializeLowBattery();
         ConnectionNotices.IsChecked = config.Devices.ConnectionNotices;
         InitializeReminders();
+        InitializeUpdates();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
         IdleLieMinutes.Text = config.Window.IdleLieMinutes.ToString();
         SleepMinutes.Text = config.Window.SleepMinutes.ToString();
@@ -263,6 +263,7 @@ public partial class SettingsWindow : Window
             Hotkeys = ReadShortcuts(),
             LowBattery = lowBattery,
             FullBattery = fullBattery,
+            Updates = config.Updates with { AutoCheck = AutoCheckUpdates.IsChecked == true },
             Usage = config.Usage,
             Reminders = reminders,
             ReminderSound = ReminderSound.IsChecked == true,
@@ -305,6 +306,7 @@ public partial class SettingsWindow : Window
         config.AlertState = draft.AlertState;
         config.FullBattery = draft.FullBattery;
         config.FullPending = draft.FullPending;
+        config.Updates = draft.Updates;
     }
 
     internal void UpdatePetSelection(string previous)
@@ -328,9 +330,7 @@ public partial class SettingsWindow : Window
     {
         CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「外观」中选择。文件夹名需与形象配置中的 id 一致，" +
             "制作方法见项目 README。";
-        string version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-            .InformationalVersion.Split('+')[0] ?? "未知";
-        AboutHelp.Text = $"版本 {version}\n设置和运行日志保存在 %AppData%\\{App.ProfileName}。更新或移动程序文件不会影响设置。";
+        AboutHelp.Text = $"版本 {UpdateChecker.CurrentLabel}\n设置和运行日志保存在 %AppData%\\{App.ProfileName}。更新或移动程序文件不会影响设置。";
     }
 
     internal void OpenHelp()

@@ -583,6 +583,18 @@
                                 <CheckBox x:Name="AutoStart" Content="登录 Windows 时自动启动 BBPet" />
                             </StackPanel>
                         </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="更新" Style="{StaticResource Heading}" />
+                                <CheckBox x:Name="AutoCheckUpdates" Content="每天自动检查新版本" Margin="0,0,0,8" />
+                                <TextBlock x:Name="UpdateStatus" Style="{StaticResource HelpBody}" Margin="0,0,0,8" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="CheckUpdateButton" Content="立即检查" Click="CheckUpdate" />
+                                    <Button x:Name="DownloadUpdate" Content="打开下载页" Click="OpenDownloadPage" Margin="7,0,0,0" Visibility="Collapsed" />
+                                </StackPanel>
+                                <TextBlock Text="检查时会访问 GitHub 读取最新版本号，不会自动下载或安装。" Style="{StaticResource HelpBody}" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

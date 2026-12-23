@@ -76,6 +76,7 @@ internal sealed record FullBatterySettings(bool Enabled = true, int Level = Full
     public const int RearmMargin = 5;
     public bool IsValid() => Level is >= MinimumLevel and <= MaximumLevel;
 }
+internal sealed record UpdateSettings(bool AutoCheck = false, string? NotifiedVersion = null);
 internal enum BatterySource { WindowsProperty, Gatt }
 internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null,
     DateTimeOffset? ReadAt = null);
@@ -102,6 +103,7 @@ internal sealed class Configuration
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
     public FullBatterySettings FullBattery { get; set; } = new();
+    public UpdateSettings Updates { get; set; } = new();
     public HotkeySettings Hotkeys { get; set; } = HotkeySettings.Default;
     public FrameSettings FrameRate { get; set; } = new();
     public WindowSettings Window { get; set; } = new();
@@ -122,7 +124,7 @@ internal sealed class Configuration
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
             Devices.MutedConnections is null || Devices.MutedFull is null || FullPending is null ||
-            FullBattery?.IsValid() != true || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
+            FullBattery?.IsValid() != true || Updates is null || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
             Reminders is null || Reminders.Any(x => x?.IsValid() != true) ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||

@@ -173,6 +173,7 @@ internal sealed partial class App : Application
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome, SwitchPet);
         ConfigureAutoSwitch();
         ConfigureReminders();
+        ConfigureUpdates();
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
         SystemEvents.PowerModeChanged += OnPowerChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -204,6 +205,7 @@ internal sealed partial class App : Application
         fullscreenTimer?.Stop();
         petRotationTimer?.Stop();
         reminderTimer?.Stop();
+        updateTimer?.Stop();
         hotkeys?.Dispose();
         tray?.Dispose();
         base.OnExit(e);
@@ -422,6 +424,7 @@ internal sealed partial class App : Application
                 ConfigureFullscreen();
                 ConfigureAutoSwitch();
                 ConfigureReminders();
+                ConfigureUpdates();
                 monitor.RefreshView();
                 monitor.RequestRefresh();
             }, ApplyTheme);
