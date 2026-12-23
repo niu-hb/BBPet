@@ -29,6 +29,7 @@ internal sealed partial class App : Application
     private TrayIcon? tray;
     private readonly BatteryHistory history = new();
     private BatteryDetailPanel? batteryPanel;
+    private FlyoutWindow? trayMenu;
     private FlyoutWindow? batteryWindow;
     private string? batteryDevice;
     private PetHotkeys? hotkeys;
@@ -221,13 +222,21 @@ internal sealed partial class App : Application
         var menu = new ContextMenu { Style = (Style)MenuStyles["PetMenu"] };
         Action prepare = PopulateMenu(menu);
         menu.Opened += (_, _) => prepare();
+        // The pet does not take focus, so the tray menu would not notice a click on it and stay open.
+        pet.ContextMenuOpening += (_, _) => trayMenu?.Hide();
         return menu;
     }
 
     private FlyoutWindow BuildTrayMenu()
     {
         var menu = new Menu { Style = (Style)MenuStyles["TrayMenu"] };
-        return new FlyoutWindow(menu, PopulateMenu(menu), "蓝电兽 · 托盘菜单");
+        Action prepare = PopulateMenu(menu);
+        return trayMenu = new FlyoutWindow(menu, () =>
+        {
+            if (pet.ContextMenu is { } petMenu)
+                petMenu.IsOpen = false;
+            prepare();
+        }, "蓝电兽 · 托盘菜单");
     }
 
     private Action PopulateMenu(ItemsControl menu)
