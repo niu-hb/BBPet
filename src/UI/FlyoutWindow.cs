@@ -75,6 +75,16 @@ internal sealed class FlyoutWindow : Window
         ((FrameworkElement)Content).Focus();
     }
 
+    // Shows the new content of an open window without hiding it in between.
+    public void MoveBeside(Rect target)
+    {
+        anchor = target;
+        prepare();
+        UpdateLayout();
+        PositionBeside(target);
+        Activate();
+    }
+
     private void PositionBeside(Rect target)
     {
         int x = (int)target.Right;

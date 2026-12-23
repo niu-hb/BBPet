@@ -155,11 +155,7 @@ internal sealed partial class PetWindow : Window
             EndDrag();
             CloseHole();
         };
-        PreviewMouseDown += (_, _) =>
-        {
-            RecordInteraction();
-            RememberDetails();
-        };
+        PreviewMouseDown += (_, _) => RecordInteraction();
         IsVisibleChanged += (_, _) => OnVisibilityChanged();
         Loaded += (_, _) =>
         {

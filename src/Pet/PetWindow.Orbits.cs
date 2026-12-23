@@ -122,7 +122,7 @@ internal sealed partial class PetWindow
             {
                 overflow.IsOpen = false;
                 if (aggregate is not null)
-                    details.Show(device.Id, ScreenBounds(aggregate));
+                    details.Show(device.Id, DetailsAnchor());
             };
             item.ToolTipOpening += (_, _) => tip.Content =
                 BatteryOrb.DetailText(visible.FirstOrDefault(x => x.Id == device.Id) ?? device);

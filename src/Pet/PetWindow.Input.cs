@@ -28,46 +28,38 @@ internal sealed partial class PetWindow
     private const double FeedMargin = 40;
     private static readonly Duration ReturnDuration = TimeSpan.FromMilliseconds(180);
 
-    private sealed record OrbPress(string Id, BatteryOrb Orb, Point Start, Point Seat, bool Repeated, bool ClosesDetails);
+    private sealed record OrbPress(string Id, BatteryOrb Orb, Point Start, Point Seat, bool Repeated);
 
     private readonly DispatcherTimer overflowTimer = new();
     private string? repeatTarget;
     private double repeatUntil;
-    private string? detailsBeforeActivation;
-    private string? detailsAtPress;
     private OrbPress? orbPress;
     private bool feeding;
     private Rect feedBounds = Rect.Empty;
     private bool? overflowPress;
 
-    // Pressing the mouse activates this window, which closes the details before the orb receives the press.
+    // Activating this window closes the details. Let the press decide instead, because another orb only switches them.
     private IntPtr OnMouseActivate(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (message != MouseActivateMessage)
             return IntPtr.Zero;
-        detailsBeforeActivation = details.ShownDevice();
         bool left = ((lParam.ToInt64() >> WordBits) & WordMask) == LeftButtonDownMessage;
-        if (!left || detailsBeforeActivation is null || Now >= repeatUntil)
+        if (!left || details.ShownDevice() is null)
             return IntPtr.Zero;
-        // Probably the second half of a double-click, which must not close what the first one opened.
         handled = true;
         return DoNotActivate;
     }
 
-    private void RememberDetails()
-    {
-        detailsAtPress = detailsBeforeActivation ?? details.ShownDevice();
-        detailsBeforeActivation = null;
-    }
-
     // Clicks act at once, so the second click of a double-click is ignored instead of acting again.
     // ClickCount cannot tell: it restarts when the window moves under the pointer, which happens whenever orbs appear.
-    private bool BeginPress(string target)
+    private bool BeginPress(string target, bool keepDetails = false)
     {
         if (Now < repeatUntil && repeatTarget == target)
             return true;
         IgnoreRepeats(target);
         overflow.IsOpen = false;
+        if (keepDetails && details.ShownDevice() is not null)
+            return false;
         details.Hide();
         if (!IsActive)
             Activate();
@@ -175,11 +167,11 @@ internal sealed partial class PetWindow
         {
             e.Handled = true;
             // Activating the window may take the capture away, so do that first.
-            bool repeated = BeginPress(id);
+            bool repeated = BeginPress(id, keepDetails: true);
             if (!orbs.TryGetValue(id, out var item) || !orb.CaptureMouse())
                 return;
             feeding = false;
-            orbPress = new(id, orb, DesktopPointer(), item.Position, repeated, detailsAtPress == id);
+            orbPress = new(id, orb, DesktopPointer(), item.Position, repeated);
         };
         orb.MouseMove += (_, e) => DragOrb(e);
         orb.MouseLeftButtonUp += (_, e) =>
@@ -208,9 +200,7 @@ internal sealed partial class PetWindow
             feeding = true;
             repeatUntil = 0;
             // Resize the window once. Resizing it with every movement would flicker.
-            feedBounds = Sprite;
-            foreach (var (_, position) in orbs.Values)
-                feedBounds.Union(PetLayout.OrbBounds(position));
+            feedBounds = OrbitBounds();
             feedBounds.Inflate(FeedMargin, FeedMargin);
             Panel.SetZIndex(held.Orb, Layer.Raised);
             UpdateViewport();
@@ -245,13 +235,14 @@ internal sealed partial class PetWindow
         {
             // The open "+N" list received the press, which closed it.
             IgnoreRepeats(id);
-            ShowDetails(id);
+            ToggleDetails(id);
             return;
         }
         if (feeding)
         {
             bool eat = IsAtMouth(orbs[id].Position) && CanFeed(id);
             EndOrbPress(returnToSeat: !eat);
+            details.Hide();
             if (eat)
                 EatSelected(id);
             // Apply readings that arrived while the orb was held. A meal applies them when it ends.
@@ -260,8 +251,8 @@ internal sealed partial class PetWindow
         }
         EndOrbPress(returnToSeat: false);
         UpdateDevices(allDevices, bluetooth);
-        if (!held.Repeated && !held.ClosesDetails)
-            ShowDetails(id);
+        if (!held.Repeated)
+            ToggleDetails(id);
     }
 
     private void EndOrbPress(bool returnToSeat)
@@ -304,15 +295,31 @@ internal sealed partial class PetWindow
         };
     }
 
-    private void ShowDetails(string id)
+    private void ToggleDetails(string id)
     {
+        if (details.ShownDevice() == id)
+            details.Hide();
         // A refresh may have removed the orb.
-        if (orbs.TryGetValue(id, out var item))
-            details.Show(id, ScreenBounds(item.Orb));
+        else if (orbs.ContainsKey(id))
+            details.Show(id, DetailsAnchor());
     }
 
-    private static Rect ScreenBounds(BatteryOrb orb) =>
-        new(orb.PointToScreen(new Point(0, 0)), orb.PointToScreen(new Point(BatteryOrb.Diameter, BatteryOrb.Diameter)));
+    // The pet with all its orbs, in screen pixels. Next to a single orb, the details would cover its neighbors.
+    private Rect DetailsAnchor()
+    {
+        Rect bounds = OrbitBounds();
+        return new(scene.PointToScreen(bounds.TopLeft), scene.PointToScreen(bounds.BottomRight));
+    }
+
+    private Rect OrbitBounds()
+    {
+        Rect bounds = Sprite;
+        foreach (var (_, position) in orbs.Values)
+            bounds.Union(PetLayout.OrbBounds(position));
+        if (aggregate is not null)
+            bounds.Union(PetLayout.OrbBounds(aggregatePosition));
+        return bounds;
+    }
 
     private void HandleOverflow(BatteryOrb orb)
     {

@@ -288,8 +288,10 @@ internal sealed partial class App : Application
             batteryWindow = new(batteryPanel, UpdateBatteryDetails, "蓝电兽 · 电量详情");
         }
         batteryDevice = id;
-        batteryWindow.Hide();
-        batteryWindow.OpenBeside(target);
+        if (batteryWindow.IsVisible)
+            batteryWindow.MoveBeside(target);
+        else
+            batteryWindow.OpenBeside(target);
         monitor.RequestRefresh();
     }
 
