@@ -12,8 +12,12 @@ internal static class PetTrayIcon
     private const int EntryOffset = 22;
     private const ushort BitsPerPixel = 32;
     private const double Dpi = 96;
+    private const double MarkRadius = 5;
+    private const double MarkBorder = 2;
+    // The tray follows the Windows theme instead of the BBPet theme, so the mark has a fixed color.
+    private static readonly Color MarkColor = Color.FromRgb(0xE8, 0x11, 0x23);
 
-    public static Icon Create(BitmapSource image)
+    public static Icon Create(BitmapSource image, bool lowBattery)
     {
         double scale = (double)IconSize / Math.Max(image.PixelWidth, image.PixelHeight);
         double width = image.PixelWidth * scale;
@@ -21,7 +25,15 @@ internal static class PetTrayIcon
         var visual = new DrawingVisual();
         RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
         using (var drawing = visual.RenderOpen())
+        {
             drawing.DrawImage(image, new Rect((IconSize - width) / 2, (IconSize - height) / 2, width, height));
+            if (lowBattery)
+            {
+                const double Center = IconSize - MarkRadius - MarkBorder;
+                drawing.DrawEllipse(Brushes.White, null, new Point(Center, Center), MarkRadius + MarkBorder, MarkRadius + MarkBorder);
+                drawing.DrawEllipse(new SolidColorBrush(MarkColor), null, new Point(Center, Center), MarkRadius, MarkRadius);
+            }
+        }
         var iconBitmap = new RenderTargetBitmap(IconSize, IconSize, Dpi, Dpi, PixelFormats.Pbgra32);
         iconBitmap.Render(visual);
 

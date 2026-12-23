@@ -5,7 +5,8 @@ namespace BBPet;
 
 public partial class SettingsWindow
 {
-    private sealed class DeviceChoice(string id, string name, string alias, bool muted, bool connectionMuted) : INotifyPropertyChanged
+    private sealed class DeviceChoice(string id, string name, string alias, bool muted, bool fullMuted,
+        bool connectionMuted) : INotifyPropertyChanged
     {
         private string details = "暂未读到电量";
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -13,6 +14,7 @@ public partial class SettingsWindow
         public string Name { get; } = name;
         public string Alias { get; set; } = alias;
         public bool Muted { get; set; } = muted;
+        public bool FullMuted { get; set; } = fullMuted;
         public bool ConnectionMuted { get; set; } = connectionMuted;
         public string Details
         {
@@ -32,7 +34,8 @@ public partial class SettingsWindow
         var known = deviceChoices.Select(x => x.Id).ToHashSet();
         foreach (var device in devices.Where(x => known.Add(x.Id)))
             deviceChoices.Add(new(device.Id, device.Name, config.Devices.Aliases.GetValueOrDefault(device.Id) ?? "",
-                config.Devices.MutedAlerts.Contains(device.Id), config.Devices.MutedConnections.Contains(device.Id)));
+                config.Devices.MutedAlerts.Contains(device.Id), config.Devices.MutedFull.Contains(device.Id),
+                config.Devices.MutedConnections.Contains(device.Id)));
         var readings = devices.ToDictionary(x => x.Id);
         foreach (var choice in deviceChoices)
             choice.Details = readings.TryGetValue(choice.Id, out var reading) ? FormatDeviceReading(reading) : "暂未读到电量";
@@ -48,6 +51,7 @@ public partial class SettingsWindow
         // Devices that are not listed now keep their saved alias and mute state.
         var aliases = new Dictionary<string, string>(config.Devices.Aliases);
         var muted = new HashSet<string>(config.Devices.MutedAlerts);
+        var fullMuted = new HashSet<string>(config.Devices.MutedFull);
         var connectionMuted = new HashSet<string>(config.Devices.MutedConnections);
         foreach (var choice in deviceChoices)
         {
@@ -60,6 +64,10 @@ public partial class SettingsWindow
                 muted.Add(choice.Id);
             else
                 muted.Remove(choice.Id);
+            if (choice.FullMuted)
+                fullMuted.Add(choice.Id);
+            else
+                fullMuted.Remove(choice.Id);
             if (choice.ConnectionMuted)
                 connectionMuted.Add(choice.Id);
             else
@@ -68,7 +76,7 @@ public partial class SettingsWindow
         return new()
         {
             Order = deviceChoices.Select(x => x.Id).Concat(config.Devices.Order).Distinct().ToList(),
-            Aliases = aliases, Cache = config.Devices.Cache, MutedAlerts = muted,
+            Aliases = aliases, Cache = config.Devices.Cache, MutedAlerts = muted, MutedFull = fullMuted,
             ConnectionNotices = ConnectionNotices.IsChecked == true, MutedConnections = connectionMuted
         };
     }

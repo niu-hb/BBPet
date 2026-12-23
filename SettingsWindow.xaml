@@ -433,6 +433,7 @@
                                                                  AutomationProperties.Name="设备别名" />
                                                     </DockPanel>
                                                     <CheckBox Content="静音此设备的低电量提醒" IsChecked="{Binding Muted, Mode=TwoWay}" />
+                                                    <CheckBox Content="静音此设备的充满提醒" IsChecked="{Binding FullMuted, Mode=TwoWay}" Margin="0,4,0,0" />
                                                     <CheckBox Content="不提示此设备的连接和断开" IsChecked="{Binding ConnectionMuted, Mode=TwoWay}" Margin="0,4,0,0" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -444,10 +445,10 @@
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Text="低电量提醒" Style="{StaticResource Heading}" />
+                                <TextBlock Text="电量提醒" Style="{StaticResource Heading}" />
                                 <UniformGrid Columns="2" Margin="0,0,0,10">
                                     <StackPanel Margin="0,0,8,0">
-                                        <Label Target="{Binding ElementName=Thresholds}" Content="提醒电量（%，逗号分隔）" Padding="0,0,0,4" />
+                                        <Label Target="{Binding ElementName=Thresholds}" Content="低电量提醒（%，逗号分隔）" Padding="0,0,0,4" />
                                         <TextBox x:Name="Thresholds" />
                                     </StackPanel>
                                     <StackPanel>
@@ -455,9 +456,14 @@
                                         <TextBox x:Name="Cooldown" />
                                     </StackPanel>
                                 </UniformGrid>
-                                <Label Target="{Binding ElementName=NotificationMode}" Content="低电量 Windows 通知" Padding="0" />
+                                <Label Target="{Binding ElementName=NotificationMode}" Content="低电量和充满的 Windows 通知" Padding="0" />
                                 <ComboBox x:Name="NotificationMode" />
                                 <TextBlock x:Name="LowBatteryHelp" Style="{StaticResource HelpBody}" />
+                                <CheckBox x:Name="FullEnabled" Content="充满电时提醒" Margin="0,12,0,0" />
+                                <Label Target="{Binding ElementName=FullLevel}" Content="充到多少算充满（%）" Padding="0,0,0,4" Margin="0,8,0,0" />
+                                <TextBox x:Name="FullLevel" />
+                                <TextBlock Text="从较低电量充到该值时提醒一次。充电时断开蓝牙的设备，会在重新连接后提醒。"
+                                           Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">
@@ -612,7 +618,7 @@
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
                                 <TextBlock Text="将鼠标悬停在电量球上查看读数时间。电量下降几次后，会按连接时长估算还能用多久。标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。单击电量球可查看该设备最近 7 天的电量曲线和最近一次充电时间。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="电量降到提醒档位时，宠物会冒泡提示，也可以发送 Windows 通知。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
+                                <TextBlock Text="电量降到提醒档位或充满时，宠物会冒泡提示，也可以发送 Windows 通知，单击低电量或充满通知可打开该设备的电量详情。有设备低电量时，托盘图标右下角会显示红点。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">

@@ -18,6 +18,7 @@ internal sealed record BatteryDevice(string Id, string Name, bool Connected, int
     }
 
     public string Level => Battery is int value ? $"{value}%" : "电量未知";
+    public string FullText => Battery == FullBatterySettings.MaximumLevel ? $"{Name} 充满电啦" : $"{Name} 已充到 {Battery}%";
     public string Status => Connected ? Level : $"{Level} · 未连接";
 
     // Counted in connected time, because that is what the forecast is learned from.
@@ -57,6 +58,16 @@ internal sealed class BatteryAlerts(Configuration config)
             return false;
         config.AlertState[id] = state with { Active = false };
         return true;
+    }
+
+    // Needs no charging state, which most devices do not report. It also works when a device charges while disconnected.
+    public (bool Changed, bool Full) ObserveFull(string id, int value)
+    {
+        if (value <= config.FullBattery.Level - FullBatterySettings.RearmMargin)
+            return (config.FullPending.Add(id), false);
+        if (value < config.FullBattery.Level || !config.FullPending.Remove(id))
+            return (false, false);
+        return (true, config.FullBattery.Enabled && !config.Devices.MutedFull.Contains(id));
     }
 
     public (bool Changed, int? Threshold) Observe(string id, int value, DateTimeOffset now)

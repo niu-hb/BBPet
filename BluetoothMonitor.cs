@@ -62,6 +62,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
     public BluetoothState State => state;
     public event Action<IReadOnlyList<BatteryDevice>, BluetoothState>? Changed;
     public event Action<BatteryDevice, int>? Alert;
+    public event Action<BatteryDevice>? Charged;
     public event Action<BatteryDevice>? ConnectionChanged;
 
     public void Start(Func<bool> expanded)
@@ -481,7 +482,15 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
             config.Devices.Cache[group.Id] = new(value, null, source, now);
             dirty = true;
         }
-        var result = new BatteryAlerts(config).Observe(group.Id, value, now);
+        var alerts = new BatteryAlerts(config);
+        var full = alerts.ObserveFull(group.Id, value);
+        dirty |= full.Changed;
+        if (full.Full)
+        {
+            Flush();
+            Charged?.Invoke(new(group.Id, group.Name, true, value, now, source));
+        }
+        var result = alerts.Observe(group.Id, value, now);
         dirty |= result.Changed;
         if (result.Threshold is int threshold)
         {

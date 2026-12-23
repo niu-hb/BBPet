@@ -36,6 +36,9 @@ internal sealed partial class PetWindow
         Say(new(text, AlertSeconds, ["alert"], DeviceId: device.Id, Threshold: threshold));
     }
 
+    public void NotifyFull(BatteryDevice device) =>
+        Say(new(device.FullText, AlertSeconds, ["happy", "burp"], DeviceId: device.Id));
+
     public void NotifyConnection(BatteryDevice device)
     {
         string text = $"{device.Name} {(device.Connected ? "已连接" : "已断开")}";

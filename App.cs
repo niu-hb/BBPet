@@ -141,16 +141,12 @@ internal sealed partial class App : Application
             pet.UpdateDevices(devices, state);
             settings?.UpdateDeviceDetails(devices);
             tray?.UpdateTip(TrayBatteryTip.Build(devices, state, config.Visibility));
+            UpdateTrayMark(devices);
             if (batteryWindow?.IsVisible == true)
                 UpdateBatteryDetails();
         };
-        monitor.Alert += (device, threshold) =>
-        {
-            pet.Notify(device, threshold);
-            if (config.LowBattery.NotificationMode == BatteryNotificationMode.Always ||
-                (config.LowBattery.NotificationMode == BatteryNotificationMode.WhenPetHidden && !pet.IsPresent))
-                tray?.ShowNotification("蓝电兽", $"{device.Name} 快没电啦（{device.Battery}%）{device.ForecastLabel}");
-        };
+        monitor.Alert += OnLowBattery;
+        monitor.Charged += OnBatteryFull;
         monitor.ConnectionChanged += device =>
         {
             if (config.Devices.ConnectionNotices && !config.Devices.MutedConnections.Contains(device.Id))
@@ -159,7 +155,8 @@ internal sealed partial class App : Application
 
         if (!IsDebugBuild)
         {
-            using var icon = PetTrayIcon.Create(definition.TrayImage);
+            trayImage = definition.TrayImage;
+            using var icon = PetTrayIcon.Create(trayImage, trayLow);
             tray = new TrayIcon(icon, BuildTrayMenu(), TogglePet);
         }
         activationWait = ThreadPool.RegisterWaitForSingleObject(activate!, (_, _) =>

@@ -68,6 +68,14 @@ internal sealed record LowBatterySettings(int[] Thresholds, int ClearThreshold =
     public static bool AreThresholdsAllowed(int[] values) =>
         values.Length is > 0 and <= MaximumTiers && values.All(x => x is > 0 and <= MaximumThreshold);
 }
+internal sealed record FullBatterySettings(bool Enabled = true, int Level = FullBatterySettings.MaximumLevel)
+{
+    public const int MinimumLevel = 50;
+    public const int MaximumLevel = 100;
+    // The level must have been this far below the target. Otherwise a reading that bounces would repeat the reminder.
+    public const int RearmMargin = 5;
+    public bool IsValid() => Level is >= MinimumLevel and <= MaximumLevel;
+}
 internal enum BatterySource { WindowsProperty, Gatt }
 internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null,
     DateTimeOffset? ReadAt = null);
@@ -79,6 +87,7 @@ internal sealed class DeviceSettings
     public Dictionary<string, string> Aliases { get; init; } = [];
     public Dictionary<string, DeviceCache> Cache { get; init; } = [];
     public HashSet<string> MutedAlerts { get; init; } = [];
+    public HashSet<string> MutedFull { get; init; } = [];
     public bool ConnectionNotices { get; init; } = true;
     public HashSet<string> MutedConnections { get; init; } = [];
 }
@@ -92,11 +101,14 @@ internal sealed class Configuration
     public VisibilitySettings Visibility { get; set; } = new();
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
+    public FullBatterySettings FullBattery { get; set; } = new();
     public HotkeySettings Hotkeys { get; set; } = HotkeySettings.Default;
     public FrameSettings FrameRate { get; set; } = new();
     public WindowSettings Window { get; set; } = new();
     public DeviceSettings Devices { get; set; } = new();
     public Dictionary<string, AlertState> AlertState { get; set; } = [];
+    // Devices that have been below the full level since their last full reminder.
+    public HashSet<string> FullPending { get; set; } = [];
     public Dictionary<string, BatteryUsage> Usage { get; init; } = [];
     public Reminder[] Reminders { get; set; } = [];
     public bool ReminderSound { get; set; } = true;
@@ -109,7 +121,8 @@ internal sealed class Configuration
             Window?.IsValid() != true ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
-            Devices.MutedConnections is null || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
+            Devices.MutedConnections is null || Devices.MutedFull is null || FullPending is null ||
+            FullBattery?.IsValid() != true || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
             Reminders is null || Reminders.Any(x => x?.IsValid() != true) ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||

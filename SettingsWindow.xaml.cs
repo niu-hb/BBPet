@@ -234,7 +234,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (ReadLowBattery() is not { } lowBattery || ReadRotation() is not { } rotation ||
+        if (ReadLowBattery() is not { } lowBattery || ReadFullBattery() is not { } fullBattery ||
+            ReadRotation() is not { } rotation ||
             ReadSchedule() is not { } schedule || ReadReminders() is not { } reminders)
             return;
 
@@ -261,11 +262,13 @@ public partial class SettingsWindow : Window
             AutoStart = AutoStart.IsChecked == true,
             Hotkeys = ReadShortcuts(),
             LowBattery = lowBattery,
+            FullBattery = fullBattery,
             Usage = config.Usage,
             Reminders = reminders,
             ReminderSound = ReminderSound.IsChecked == true,
             Devices = ReadDevices(),
-            AlertState = ReferenceEquals(lowBattery.Thresholds, config.LowBattery.Thresholds) ? config.AlertState : []
+            AlertState = ReferenceEquals(lowBattery.Thresholds, config.LowBattery.Thresholds) ? config.AlertState : [],
+            FullPending = fullBattery.Level == config.FullBattery.Level ? config.FullPending : []
         };
         if (!TryCommitSettings(draft))
             return;
@@ -300,6 +303,8 @@ public partial class SettingsWindow : Window
         config.ReminderSound = draft.ReminderSound;
         config.Devices = draft.Devices;
         config.AlertState = draft.AlertState;
+        config.FullBattery = draft.FullBattery;
+        config.FullPending = draft.FullPending;
     }
 
     internal void UpdatePetSelection(string previous)

@@ -13,6 +13,8 @@ public partial class SettingsWindow
         Cooldown.Text = saved.CooldownMinutes.ToString(CultureInfo.InvariantCulture);
         LowBatteryHelp.Text = $"电量降到每一档时各提醒一次。最高一档加 {LowBatterySettings.ClearMargin}% 以下显示为低电量，" +
             "回升到该值后重新开始提醒。";
+        FullEnabled.IsChecked = config.FullBattery.Enabled;
+        FullLevel.Text = config.FullBattery.Level.ToString(CultureInfo.InvariantCulture);
     }
 
     private LowBatterySettings? ReadLowBattery()
@@ -47,6 +49,15 @@ public partial class SettingsWindow
         {
             Thresholds = ordered, ClearThreshold = ordered[0] + LowBatterySettings.ClearMargin
         };
+    }
+
+    private FullBatterySettings? ReadFullBattery()
+    {
+        if (int.TryParse(FullLevel.Text.TrimEnd('%', ' '), out int level) &&
+            new FullBatterySettings(FullEnabled.IsChecked == true, level) is var result && result.IsValid())
+            return result;
+        Reject(DevicesTab, FullLevel, $"充满提醒电量需为 {FullBatterySettings.MinimumLevel}–{FullBatterySettings.MaximumLevel} 的整数。");
+        return null;
     }
 
     private LowBatterySettings? RejectLowBattery(string message)

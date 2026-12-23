@@ -16,6 +16,7 @@ internal sealed class TrayIcon : IDisposable
     private const int LeftButtonUp = 0x0202;
     private const int LeftDoubleClick = 0x0203;
     private const int RightButtonUp = 0x0205;
+    private const int NotificationClicked = 0x0405;
     private const int WordBits = 16;
     private const int WordMask = 0xFFFF;
     private const int MaxBalloonTitle = 63;
@@ -29,6 +30,7 @@ internal sealed class TrayIcon : IDisposable
     private NotifyIconData data;
     private bool modernCallbacks;
     private bool ignoreNextRelease;
+    private Action? notificationClick;
 
     public TrayIcon(Icon icon, TrayMenuWindow menu, Action toggle)
     {
@@ -110,7 +112,7 @@ internal sealed class TrayIcon : IDisposable
             ConfigurationStore.Log("更新 Windows 托盘提示失败");
     }
 
-    public void ShowNotification(string title, string text, BalloonFlags flags = BalloonFlags.Warning)
+    public void ShowNotification(string title, string text, BalloonFlags flags, Action? clicked = null)
     {
         if (!IsRegistered)
             return;
@@ -121,6 +123,8 @@ internal sealed class TrayIcon : IDisposable
         alert.BalloonFlags = flags;
         if (!ShellNotifyIcon(NotifyCommand.Modify, ref alert))
             ConfigurationStore.Log("发送 Windows 托盘通知失败");
+        // Windows does not say which notification was clicked, so a click belongs to the latest one.
+        notificationClick = clicked;
     }
 
     private IntPtr HandleMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -139,6 +143,11 @@ internal sealed class TrayIcon : IDisposable
             if (!ignoreNextRelease)
                 toggle();
             ignoreNextRelease = false;
+        }
+        else if (notification == NotificationClicked)
+        {
+            if (notificationClick is { } clicked)
+                source.Dispatcher.BeginInvoke(DispatcherPriority.Background, clicked);
         }
         else if (notification == (modernCallbacks ? ContextMenuMessage : RightButtonUp))
         {
@@ -162,6 +171,13 @@ internal sealed class TrayIcon : IDisposable
             menu.OpenAt(cursor.X, cursor.Y);
         else
             ConfigurationStore.Log("无法读取托盘菜单的光标位置");
+    }
+
+    public static System.Windows.Point Cursor()
+    {
+        if (!GetCursorPos(out var cursor))
+            ConfigurationStore.Log("无法读取光标位置");
+        return new(cursor.X, cursor.Y);
     }
 
     public void Dispose()

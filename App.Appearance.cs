@@ -162,10 +162,7 @@ internal sealed partial class App
     {
         pet.ApplySettings(definition, recordInteraction: !automatic);
         UpdateAppearanceMenuSelection();
-        if (tray is not null)
-        {
-            using var icon = PetTrayIcon.Create(definition.TrayImage);
-            tray.UpdateIcon(icon);
-        }
+        trayImage = definition.TrayImage;
+        RefreshTrayIcon();
     }
 }
