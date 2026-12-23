@@ -10,7 +10,8 @@ internal sealed partial class BluetoothMonitor
         try
         {
             var watcher = DeviceInformation.CreateWatcher(selector,
-                [ConnectedProperty, ContainerProperty, AddressProperty], DeviceInformationKind.AssociationEndpoint);
+                [ConnectedProperty, ContainerProperty, AddressProperty, .. DeviceTypes.Properties],
+                DeviceInformationKind.AssociationEndpoint);
             var status = new WatcherState();
             watcher.Added += (_, info) => QueueChange(() => endpoints[info.Id] = new(info, isBle, watcher));
             watcher.Updated += (_, update) => QueueChange(() =>
@@ -21,10 +22,11 @@ internal sealed partial class BluetoothMonitor
                 bool paired = endpoint.Information.Pairing.IsPaired;
                 string name = endpoint.Information.Name;
                 string id = DeviceId(endpoint.Information);
+                var type = DeviceTypes.Identify(endpoint.Information);
                 endpoint.Information.Update(update);
                 return connected != IsConnected(endpoint.Information) ||
                     paired != endpoint.Information.Pairing.IsPaired || name != endpoint.Information.Name ||
-                    id != DeviceId(endpoint.Information);
+                    id != DeviceId(endpoint.Information) || type != DeviceTypes.Identify(endpoint.Information);
             });
             watcher.Removed += (_, update) => QueueChange(() =>
                 endpoints.TryGetValue(update.Id, out var endpoint) && endpoint.Watcher == watcher && endpoints.Remove(update.Id));

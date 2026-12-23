@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 
 namespace BBPet;
@@ -113,10 +114,12 @@ internal sealed partial class PetWindow
             var tip = new ToolTip { Content = BatteryOrb.DetailText(device) };
             var item = new TextBlock
             {
-                Text = $"{device.Name}   {device.Status}", Foreground = Theme.Brush("HudText"),
+                Foreground = Theme.Brush("HudText"),
                 Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap,
                 ToolTip = tip, Cursor = Cursors.Hand
             };
+            item.Inlines.Add(new Run(DeviceIcon.Glyph(device.Type)) { FontFamily = DeviceIcon.Font });
+            item.Inlines.Add($"  {device.Name}   {device.Status}");
             // These devices have no orb of their own, so a single click is all they need.
             item.MouseLeftButtonUp += (_, _) =>
             {

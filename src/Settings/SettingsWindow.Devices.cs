@@ -5,13 +5,15 @@ namespace BBPet;
 
 public partial class SettingsWindow
 {
-    private sealed class DeviceChoice(string id, string name, string alias, bool muted, bool fullMuted,
+    private sealed class DeviceChoice(string id, string name, DeviceType type, string alias, bool muted, bool fullMuted,
         bool connectionMuted) : INotifyPropertyChanged
     {
         private string details = "暂未读到电量";
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Id { get; } = id;
         public string Name { get; } = name;
+        public string Icon { get; } = DeviceIcon.Glyph(type);
+        public string TypeLabel { get; } = DeviceIcon.Label(type);
         public string Alias { get; set; } = alias;
         public bool Muted { get; set; } = muted;
         public bool FullMuted { get; set; } = fullMuted;
@@ -33,7 +35,8 @@ public partial class SettingsWindow
     {
         var known = deviceChoices.Select(x => x.Id).ToHashSet();
         foreach (var device in devices.Where(x => known.Add(x.Id)))
-            deviceChoices.Add(new(device.Id, device.Name, config.Devices.Aliases.GetValueOrDefault(device.Id) ?? "",
+            deviceChoices.Add(new(device.Id, device.Name, device.Type,
+                config.Devices.Aliases.GetValueOrDefault(device.Id) ?? "",
                 config.Devices.MutedAlerts.Contains(device.Id), config.Devices.MutedFull.Contains(device.Id),
                 config.Devices.MutedConnections.Contains(device.Id)));
         var readings = devices.ToDictionary(x => x.Id);

@@ -319,7 +319,8 @@ internal sealed partial class PetWindow : Window
 
     private static bool SameOrb(BatteryDevice first, BatteryDevice second) =>
         first.Id == second.Id && first.Name == second.Name &&
-        first.Connected == second.Connected && first.Battery == second.Battery && first.IsCached == second.IsCached;
+        first.Connected == second.Connected && first.Battery == second.Battery && first.IsCached == second.IsCached &&
+        first.Type == second.Type;
 
     public void Collapse()
     {

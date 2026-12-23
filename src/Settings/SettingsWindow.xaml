@@ -13,6 +13,20 @@
             <Setter Property="LineHeight" Value="21" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <Style x:Key="HelpItem" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <DockPanel>
+                            <Ellipse Width="5" Height="5" Fill="{DynamicResource HeadingText}" VerticalAlignment="Top" Margin="1,8,9,0" />
+                            <TextBlock Text="{Binding}" Style="{StaticResource HelpBody}" />
+                        </DockPanel>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource ControlText}" />
             <Setter Property="Template">
@@ -414,14 +428,17 @@
                                             <StackPanel>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="24" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                    <Button Grid.Column="1" Style="{StaticResource RowButton}" Content="&#xE70E;" ToolTip="上移"
+                                                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                                                               ToolTip="{Binding TypeLabel}" AutomationProperties.Name="{Binding TypeLabel}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="2" Style="{StaticResource RowButton}" Content="&#xE70E;" ToolTip="上移"
                                                             Click="MoveRowUp" AutomationProperties.Name="{Binding Name, StringFormat=上移 {0}}" />
-                                                    <Button Grid.Column="2" Style="{StaticResource RowButton}" Content="&#xE70D;" ToolTip="下移"
+                                                    <Button Grid.Column="3" Style="{StaticResource RowButton}" Content="&#xE70D;" ToolTip="下移"
                                                             Click="MoveRowDown" AutomationProperties.Name="{Binding Name, StringFormat=下移 {0}}" />
                                                 </Grid>
                                                 <StackPanel Margin="0,4,0,6"
@@ -615,33 +632,44 @@
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="操作宠物" Style="{StaticResource Heading}" />
-                                <TextBlock Text="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。单击某个电量球可查看该设备的电量详情，把它拖到宠物嘴边则只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、开关免打扰、打开设置。按住宠物约 0.8 秒，出现黑洞后松手即可隐藏，移动一下则取消。单击托盘图标可隐藏或重新显示宠物。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。这些都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
+                                <ContentControl Content="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="单击某个电量球可查看该设备的电量详情，再次单击则关闭，单击另一个会直接切换。设备较多时，单击「+N」可查看其余设备。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="把电量球拖到宠物嘴边则只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、开关免打扰、打开设置。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="按住宠物约 0.8 秒，出现黑洞后松手即可隐藏，移动一下则取消。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="单击托盘图标可隐藏或重新显示宠物。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="其他应用全屏时，宠物会暂时隐藏。这一项和自动卧趴都可在「常规」中修改。" Style="{StaticResource HelpItem}" Margin="0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="切换形象" Style="{StaticResource Heading}" />
-                                <TextBlock Text="可在「外观」或右键菜单的「切换形象」中选择，也可以用快捷键依次切换。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="「自动切换」提供两种方式：按间隔循环已勾选的形象，或为每个形象指定显示时段。没有安排的时间显示指定的默认形象。手动更换形象会关闭自动切换，已填写的内容会保留，可随时重新开启。" Style="{StaticResource HelpBody}" />
+                                <ContentControl Content="可在「外观」或右键菜单的「切换形象」中选择，也可以用快捷键依次切换。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="「自动切换」提供两种方式：按间隔循环已勾选的形象，或为每个形象指定显示时段。没有安排的时间显示指定的默认形象。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="手动更换形象会关闭自动切换，已填写的内容会保留，可随时重新开启。" Style="{StaticResource HelpItem}" Margin="0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="全局快捷键" Style="{StaticResource Heading}" />
-                                <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock x:Name="ShortcutHelp" Style="{StaticResource HelpBody}" Margin="0,0,0,10" />
                                 <TextBlock Text="在「快捷键」中可以修改、禁用或恢复默认。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="蓝牙电量" Style="{StaticResource Heading}" />
-                                <TextBlock Text="将鼠标悬停在电量球上查看读数时间。电量下降几次后，会按连接时长估算还能用多久。标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。单击电量球可查看该设备最近 7 天的电量曲线和最近一次充电时间。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="电量降到提醒档位或充满时，宠物会冒泡提示，也可以发送 Windows 通知，单击低电量或充满通知可打开该设备的电量详情。有设备低电量时，托盘图标右下角会显示红点。在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpBody}" />
+                                <ContentControl Content="将鼠标悬停在电量球上查看读数时间。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="电量下降几次后，会按连接时长估算还能用多久。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="标有「上次」的是暂时读不到电量时保留的最近读数，问号表示没有可用的电量。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="将鼠标悬停在托盘图标上可查看已连接设备中电量最低的三台。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="单击电量球可查看该设备最近 7 天的电量曲线和最近一次充电时间。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="电量降到提醒档位或充满时，宠物会冒泡提示，也可以发送 Windows 通知，单击低电量或充满通知可打开该设备的电量详情。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="有设备低电量时，托盘图标右下角会显示红点。" Style="{StaticResource HelpItem}" />
+                                <ContentControl Content="在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpItem}" Margin="0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">

@@ -28,7 +28,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
     private static readonly TimeSpan ReconnectQuietTime = TimeSpan.FromSeconds(15);
 
     private sealed record Endpoint(DeviceInformation Information, bool IsBle, DeviceWatcher Watcher);
-    private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses);
+    private sealed record DeviceGroup(string Id, string Name, bool Connected, string? ConnectedBleId, string[] Addresses,
+        DeviceType Type);
     private sealed class WatcherState
     {
         public bool Enumerated { get; set; }
@@ -248,7 +249,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
                 named?.Information.Name ?? "蓝牙设备";
             return new DeviceGroup(group.Key, name, !forceOffline && group.Any(x => IsConnected(x.Information)),
                 forceOffline ? null : ble?.Information.Id,
-                group.Select(x => ReadAddress(x.Information)).OfType<string>().Distinct().ToArray());
+                group.Select(x => ReadAddress(x.Information)).OfType<string>().Distinct().ToArray(),
+                group.Select(x => DeviceTypes.Identify(x.Information)).FirstOrDefault(x => x != DeviceType.Unknown));
         }).ToArray();
 
     private static string DeviceId(DeviceInformation info)
@@ -393,7 +395,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
         if (full.Full)
         {
             Flush();
-            Charged?.Invoke(new(group.Id, group.Name, true, value, now, source));
+            Charged?.Invoke(new(group.Id, group.Name, true, value, now, source, Type: group.Type));
         }
         var result = alerts.Observe(group.Id, value, now);
         dirty |= result.Changed;
@@ -401,7 +403,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
         {
             Flush();
             Alert?.Invoke(new(group.Id, group.Name, true, value, now, source,
-                Remaining: config.Usage[group.Id].Remaining(value)), threshold);
+                Remaining: config.Usage[group.Id].Remaining(value), Type: group.Type), threshold);
         }
     }
 
@@ -416,7 +418,7 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
             var reading = readings.GetValueOrDefault(id);
             if (group.Connected && reading is { Value: int value })
                 return new BatteryDevice(id, group.Name, true, value, reading.ReadAt, reading.Source,
-                    Remaining: config.Usage.GetValueOrDefault(id)?.Remaining(value));
+                    Remaining: config.Usage.GetValueOrDefault(id)?.Remaining(value), Type: group.Type);
             if (entry?.LastBattery is int cached)
             {
                 var last = WithLatestReadTime(id, entry);
@@ -425,9 +427,10 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
                     // Use the reading time: DisconnectedAt restarts if the device went offline while BBPet was closed.
                     : (last.ReadAt ?? last.DisconnectedAt) is DateTimeOffset recorded && now - recorded < OfflineLifetime;
                 if (usable)
-                    return new BatteryDevice(id, group.Name, group.Connected, cached, last.ReadAt, last.Source, IsCached: true);
+                    return new BatteryDevice(id, group.Name, group.Connected, cached, last.ReadAt, last.Source, IsCached: true,
+                        Type: group.Type);
             }
-            return new BatteryDevice(id, group.Name, group.Connected, null);
+            return new BatteryDevice(id, group.Name, group.Connected, null, Type: group.Type);
         }).ToArray();
         Changed?.Invoke(Devices, state);
     }

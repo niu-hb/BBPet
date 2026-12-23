@@ -9,23 +9,24 @@ namespace BBPet;
 // The level of one device as a ring, or the number of devices that have no orb of their own.
 internal sealed class BatteryOrb : FrameworkElement
 {
-    public const double Diameter = 46;
-    private const double RingRadius = 19;
+    public const double Diameter = 52;
+    private const double RingRadius = 22;
     private const double RingThickness = 2.6;
     private const int HighLevel = 60;
     private const double MinimumArcOpacity = 0.65;
-    private const string ClickHint = "\n单击查看详情，拖到嘴边喂给宠物";
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
     private static Typeface captionTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Typeface FallbackTypeface = new(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal,
         FontWeights.Normal, FontStretches.Normal);
+    private static readonly Typeface IconTypeface = new(DeviceIcon.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Geometry ScaleTicks = CreateScaleTicks();
     private readonly Brush background = Theme.Brush("OrbFill");
     private readonly Brush track = Theme.Brush("OrbTrack");
     private readonly int? level;
     private readonly Brush color;
     private readonly string label;
+    private readonly string? icon;
     private readonly bool critical;
     // Changing the opacity of these brushes animates the orb without drawing its text and shapes again.
     private readonly Brush? glow;
@@ -33,13 +34,15 @@ internal sealed class BatteryOrb : FrameworkElement
     private readonly string? readingLabel;
     private BatteryDevice? device;
 
-    public BatteryOrb(BatteryDevice device, int lowLevel)
+    // Without details it shows the number alone, for places that spell out the rest.
+    public BatteryOrb(BatteryDevice device, int lowLevel, bool showDetails = true)
     {
         this.device = device;
         level = device.Battery;
         color = Theme.Brush(level is null ? "OrbUnknown" : !device.Connected || device.IsCached ? "OrbDim" :
             level < lowLevel ? "OrbLow" : level > HighLevel ? "OrbHigh" : "OrbMedium");
-        label = level is int value ? value.ToString(CultureInfo.InvariantCulture) + "%" : "?";
+        label = level is int value ? value.ToString(CultureInfo.InvariantCulture) : "?";
+        icon = showDetails ? DeviceIcon.Glyph(device.Type) : null;
         critical = level < lowLevel;
         arc = color;
         if (critical)
@@ -53,9 +56,9 @@ internal sealed class BatteryOrb : FrameworkElement
             Tick(0);
         }
         readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
-        var details = new ToolTip { Content = DetailText(device) + ClickHint };
+        var details = new ToolTip { Content = DetailText(device) };
         ToolTip = details;
-        ToolTipOpening += (_, _) => details.Content = DetailText(this.device!) + ClickHint;
+        ToolTipOpening += (_, _) => details.Content = DetailText(this.device!);
         Width = Height = Diameter;
         SetAutomationName($"{device.Name} · {device.Status}");
     }
@@ -70,7 +73,7 @@ internal sealed class BatteryOrb : FrameworkElement
     {
         color = arc = Theme.Brush("OrbMore");
         label = $"+{overflow}";
-        string caption = $"另有 {overflow} 台设备，点击查看";
+        string caption = $"另有 {overflow} 台设备";
         ToolTip = caption;
         Width = Height = Diameter;
         Cursor = System.Windows.Input.Cursors.Hand;
@@ -100,9 +103,21 @@ internal sealed class BatteryOrb : FrameworkElement
         else if (level is > 0)
             DrawArc(dc, level.Value);
 
-        DrawCaption(dc, label, label.Length > 3 ? 11 : 14, readingLabel is not null ? Center.Y - 5 : Center.Y);
-        if (readingLabel is not null)
-            DrawCaption(dc, readingLabel, 8, Center.Y + 6);
+        if (icon is null)
+        {
+            DrawCaption(dc, label, device is null ? 14 : 18, Center.Y);
+            return;
+        }
+        if (readingLabel is null)
+        {
+            DrawText(dc, IconTypeface, icon, 18, Center.Y - 7);
+            DrawCaption(dc, label, 14, Center.Y + 10);
+            return;
+        }
+        // A third line needs a little room from the other two.
+        DrawText(dc, IconTypeface, icon, 15, Center.Y - 10);
+        DrawCaption(dc, label, 12, Center.Y + 4);
+        DrawCaption(dc, readingLabel, 7, Center.Y + 13);
     }
 
     private static Geometry CreateScaleTicks()
@@ -129,21 +144,21 @@ internal sealed class BatteryOrb : FrameworkElement
     {
         try
         {
-            Draw(captionTypeface);
+            DrawText(dc, captionTypeface, text, size, centerY);
         }
         catch (FileNotFoundException error) when (!ReferenceEquals(captionTypeface, FallbackTypeface))
         {
             ConfigurationStore.Log("电量球字体文件不可用，改用备用字体", error);
             captionTypeface = FallbackTypeface;
-            Draw(captionTypeface);
+            DrawText(dc, captionTypeface, text, size, centerY);
         }
+    }
 
-        void Draw(Typeface typeface)
-        {
-            var caption = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                typeface, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            dc.DrawText(caption, new Point(Center.X - caption.Width / 2, centerY - caption.Height / 2));
-        }
+    private void DrawText(DrawingContext dc, Typeface typeface, string text, double size, double centerY)
+    {
+        var caption = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            typeface, size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawText(caption, new Point(Center.X - caption.Width / 2, centerY - caption.Height / 2));
     }
 
     private void DrawArc(DrawingContext dc, int percent)

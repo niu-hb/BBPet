@@ -14,12 +14,13 @@ internal sealed class BatteryDetailPanel : Decorator
     private const double NameSize = 13;
     private const double CaptionSize = 11;
     private const double GlyphSize = 14;
+    private const double TypeIconSize = 18;
     private const string RefreshGlyph = "";
     private static readonly Duration SpinDuration = TimeSpan.FromMilliseconds(700);
-    private static readonly FontFamily Glyphs = new("Segoe MDL2 Assets");
     private readonly Plate card = CreatePlate("DeviceFill", "CardEdge", "ControlCut");
     private readonly BatteryHistory history;
     private readonly RotateTransform spin = new();
+    private readonly TextBlock typeIcon = Glyph("", TypeIconSize);
 
     public BatteryDetailPanel(ResourceDictionary styles, BatteryHistory history, Action refresh)
     {
@@ -64,17 +65,26 @@ internal sealed class BatteryDetailPanel : Decorator
         DockPanel.SetDock(button, Dock.Right);
         header.Children.Add(button);
 
-        var heading = Label("蓝牙电量", 14, "HeadingText");
+        var heading = Label("电量", 14, "HeadingText");
         heading.FontWeight = FontWeights.SemiBold;
         heading.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(heading);
+        typeIcon.Margin = new Thickness(8, 0, 0, 0);
+        typeIcon.HorizontalAlignment = HorizontalAlignment.Left;
+        typeIcon.VerticalAlignment = VerticalAlignment.Center;
+        typeIcon.SetResourceReference(TextBlock.ForegroundProperty, "HeadingText");
+        header.Children.Add(typeIcon);
         return header;
     }
 
     public void Update(BatteryDevice device, int lowLevel)
     {
+        typeIcon.Text = DeviceIcon.Glyph(device.Type);
+        typeIcon.ToolTip = DeviceIcon.Label(device.Type);
+        AutomationProperties.SetName(typeIcon, DeviceIcon.Label(device.Type));
+
         // The card already spells out everything in the orb's tooltip.
-        var orb = new BatteryOrb(device, lowLevel)
+        var orb = new BatteryOrb(device, lowLevel, showDetails: false)
         {
             ToolTip = null, IsHitTestVisible = false, Margin = new Thickness(0, 0, 10, 0)
         };
@@ -118,7 +128,7 @@ internal sealed class BatteryDetailPanel : Decorator
         return plate;
     }
 
-    private static TextBlock Glyph(string glyph, double size) => new() { Text = glyph, FontFamily = Glyphs, FontSize = size };
+    private static TextBlock Glyph(string glyph, double size) => new() { Text = glyph, FontFamily = DeviceIcon.Font, FontSize = size };
 
     private static TextBlock Label(string text, double size, string color)
     {

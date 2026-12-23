@@ -4,7 +4,7 @@ internal enum BluetoothState { Checking, Ready, NoAdapter, RadioOff, Unavailable
 
 internal sealed record BatteryDevice(string Id, string Name, bool Connected, int? Battery,
     DateTimeOffset? ReadAt = null, BatterySource? Source = null, bool IsCached = false,
-    TimeSpan? Remaining = null)
+    TimeSpan? Remaining = null, DeviceType Type = DeviceType.Unknown)
 {
     private const int PreciseHours = 10;
     private const int MaximumHours = 72;
