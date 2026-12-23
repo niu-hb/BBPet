@@ -219,7 +219,7 @@ internal sealed partial class App : Application
     private ContextMenu BuildPetMenu()
     {
         var menu = new ContextMenu { Style = (Style)MenuStyles["PetMenu"] };
-        Action prepare = PopulateMenu(menu, trayMenu: false);
+        Action prepare = PopulateMenu(menu);
         menu.Opened += (_, _) => prepare();
         return menu;
     }
@@ -227,10 +227,10 @@ internal sealed partial class App : Application
     private TrayMenuWindow BuildTrayMenu()
     {
         var menu = new Menu { Style = (Style)MenuStyles["TrayMenu"] };
-        return new TrayMenuWindow(menu, PopulateMenu(menu, trayMenu: true));
+        return new TrayMenuWindow(menu, PopulateMenu(menu));
     }
 
-    private Action PopulateMenu(ItemsControl menu, bool trayMenu)
+    private Action PopulateMenu(ItemsControl menu)
     {
         MenuItem? visibility = !IsDebugBuild ? Add("隐藏", "\uE890", TogglePet) : null;
         Add("开始散步", "\uE805", StartWalk);
@@ -240,16 +240,7 @@ internal sealed partial class App : Application
         appearanceMenus.Add(appearances);
         PopulateThemeMenu(Add("界面风格", "\uE790", null));
         menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
-        Add("立即刷新", "\uE72C", monitor.RequestRefresh);
         Add("设置", "\uE713", ShowSettings);
-        MenuItem? autoStart = null;
-        if (trayMenu)
-        {
-            autoStart = Add("开机自启", "\uE7E8", ToggleAutoStart);
-            autoStart.IsCheckable = true;
-            Add("帮助", "\uE897", () => OpenSettings(showHelp: true));
-        }
-        menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("退出", "\uE8AC", () => Quit());
         return () =>
         {
@@ -258,8 +249,6 @@ internal sealed partial class App : Application
                 visibility.Header = config.Window.Hidden ? "显示" : "隐藏";
                 visibility.IsEnabled = tray?.IsRegistered == true;
             }
-            if (autoStart is not null)
-                autoStart.IsChecked = config.AutoStart;
             PopulateAppearanceMenu(appearances);
         };
 
@@ -302,27 +291,6 @@ internal sealed partial class App : Application
         else
             // Unpaired, or Bluetooth was turned off. The orbs are gone as well.
             batteryWindow!.Hide();
-    }
-
-    private void ToggleAutoStart()
-    {
-        bool enabled = !config.AutoStart;
-        if (!SettingsWindow.TrySetAutoStart(enabled))
-        {
-            MessageBox.Show("无法更新开机自启设置。", "蓝电兽", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        config.AutoStart = enabled;
-        if (!store.Save(config))
-        {
-            config.AutoStart = !enabled;
-            string message = SettingsWindow.TrySetAutoStart(config.AutoStart)
-                ? "无法保存设置。请检查配置目录是否可写后重试。"
-                : "无法保存设置，也无法恢复原来的开机启动设置。";
-            MessageBox.Show(message, "蓝电兽", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        settings?.UpdateAutoStartSelection();
     }
 
     private void Quit(int code = 0)
@@ -390,8 +358,6 @@ internal sealed partial class App : Application
             pet.Show();
     }
 
-    private void ShowSettings() => OpenSettings(showHelp: false);
-
     private void StartWalk()
     {
         if (!pet.IsPresent)
@@ -406,7 +372,7 @@ internal sealed partial class App : Application
             ShowPet();
     }
 
-    private void OpenSettings(bool showHelp)
+    private void ShowSettings()
     {
         if (settings is null)
         {
@@ -430,8 +396,6 @@ internal sealed partial class App : Application
             }, ApplyTheme);
             settings.Closed += (_, _) => settings = null;
         }
-        if (showHelp)
-            settings.OpenHelp();
         if (settings.WindowState == WindowState.Minimized)
             settings.WindowState = WindowState.Normal;
         if (!settings.IsVisible)

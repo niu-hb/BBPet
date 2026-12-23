@@ -64,7 +64,7 @@ public partial class SettingsWindow : Window
         Expanded.Text = config.Polling.ExpandedIntervalSec.ToString();
         Active.Text = config.Polling.ActiveIntervalSec.ToString();
         Idle.Text = config.Polling.IdleIntervalSec.ToString();
-        UpdateAutoStartSelection();
+        AutoStart.IsChecked = config.AutoStart;
         UpdateDeviceDetails(devices);
         Order.ItemsSource = deviceChoices;
         Fill(NotificationMode, config.LowBattery.NotificationMode,
@@ -324,19 +324,11 @@ public partial class SettingsWindow : Window
 
     internal void UpdateThemeSelection() => InterfaceTheme.SelectedValue = config.Theme;
 
-    internal void UpdateAutoStartSelection() => AutoStart.IsChecked = config.AutoStart;
-
     private void InitializeHelp()
     {
         CustomPetHelp.Text = $"把形象文件夹放入 %AppData%\\{App.ProfileName}\\pets，再在「外观」中选择。文件夹名需与形象配置中的 id 一致，" +
             "制作方法见项目 README。";
         AboutHelp.Text = $"版本 {UpdateChecker.CurrentLabel}\n设置和运行日志保存在 %AppData%\\{App.ProfileName}。更新或移动程序文件不会影响设置。";
-    }
-
-    internal void OpenHelp()
-    {
-        UpdateShortcutHelp();
-        HelpTab.IsSelected = true;
     }
 
     internal static bool TrySetAutoStart(bool enabled)
