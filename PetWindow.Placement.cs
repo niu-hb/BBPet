@@ -113,7 +113,7 @@ internal sealed partial class PetWindow
         if (moving is not null)
         {
             bounds.Union(PetLayout.OrbBounds(movingOrigin));
-            bounds.Union(PetLayout.OrbBounds(mouth));
+            bounds.Union(PetLayout.OrbBounds(Mouth));
         }
         if (badge.Text.Length > 0)
         {
@@ -191,10 +191,16 @@ internal sealed partial class PetWindow
         }
         displacedFrom = null;
         // Follow the pointer, not the pet: the pet stops at the screen edge while the pointer goes on.
-        TrackDragSwing(delta.X - lastDragX);
-        lastDragX = delta.X;
+        bool turned = TrackDragSwing(delta.X);
         origin = PetLayout.ClampPet(dragOrigin + delta, Sprite, scale, Desktop);
-        PositionWindow();
+        if (turned)
+        {
+            RenderPet(Now);
+            UpdateTransformationBounds();
+            UpdateViewport();
+        }
+        else
+            PositionWindow();
     }
 
     private void OnRelease(object sender, MouseButtonEventArgs e)

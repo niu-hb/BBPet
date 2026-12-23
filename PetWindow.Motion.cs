@@ -1,3 +1,5 @@
+using System.Windows.Media;
+
 namespace BBPet;
 
 // Optional animations between and on top of the basic ones. A pet plays those that its configuration contains.
@@ -5,6 +7,7 @@ internal sealed partial class PetWindow
 {
     private const double DragSwingSeconds = 0.18;
     private const double DragSwingThreshold = 2;
+    private const double DragTurnDistance = 10;
     private const double BlinkMinSeconds = 5;
     private const double BlinkMaxSeconds = 8;
     private const double BlinkRestSeconds = 0.1;
@@ -22,6 +25,7 @@ internal sealed partial class PetWindow
     private string dragSwing = "drag";
     private double dragSwingUntil;
     private double lastDragX;
+    private double? dragMirrorOffset;
 
     private void ResetPetMotion()
     {
@@ -48,14 +52,25 @@ internal sealed partial class PetWindow
         poseTransitionEnd = poseStart + poseTransition.Sum(pet.Duration);
     }
 
-    private void TrackDragSwing(double delta)
+    private bool TrackDragSwing(double x)
     {
         poseTransitionEnd = nextBlink = nextGesture = 0;
         petMotion = null;
-        if (Math.Abs(delta) < DragSwingThreshold)
-            return;
-        dragSwing = delta > 0 ? "swingLeft" : "swingRight";
+        double delta = x - lastDragX;
+        // 反向移动累计到阈值才翻转，避免微小手抖反复切换整张图。
+        bool turn = dragMirrorOffset.HasValue && (delta < 0) != FacingRight;
+        if (Math.Abs(delta) < (turn ? DragTurnDistance : DragSwingThreshold))
+            return false;
+        lastDragX = x;
+        dragSwing = dragMirrorOffset.HasValue || delta > 0 ? "swingLeft" : "swingRight";
         dragSwingUntil = Now + DragSwingSeconds;
+        if (!turn || dragMirrorOffset is not double offset || stage is Stage.Eating or Stage.Burping)
+            return false;
+
+        // WPF 围绕脚底锚点翻转，补偿两倍的头部偏移，让抓取位置留在指针下。
+        dragOrigin.X += FacingRight ? -2 * offset : 2 * offset;
+        image.RenderTransform = FacingRight ? Transform.Identity : FaceRight;
+        return true;
     }
 
     private void PlayPetMotion(string clip, double now)

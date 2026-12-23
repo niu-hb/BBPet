@@ -3,6 +3,7 @@
   "name": "机甲虎",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
+  "dragPivotX": 96,
   "mouth": { "x": 65, "y": 103 },
   "eatArrivalFrame": 4,
   "scaleBase": 1.1,
@@ -179,13 +180,6 @@
       "frameRate": 10,
       "frames": [
         "drag-0.png"
-      ]
-    },
-    "swingRight": {
-      "loop": false,
-      "frameRate": 10,
-      "frames": [
-        "drag-1.png"
       ]
     },
     "land": {

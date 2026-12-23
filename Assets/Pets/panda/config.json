@@ -3,6 +3,7 @@
   "name": "机甲熊猫",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
+  "dragPivotX": 95,
   "mouth": { "x": 83, "y": 115 },
   "eatArrivalFrame": 4,
   "scaleBase": 1,
@@ -181,13 +182,6 @@
       "frameRate": 10,
       "frames": [
         "drag-0.png"
-      ]
-    },
-    "swingRight": {
-      "loop": false,
-      "frameRate": 10,
-      "frames": [
-        "drag-1.png"
       ]
     },
     "land": {

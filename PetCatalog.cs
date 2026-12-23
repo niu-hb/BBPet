@@ -170,6 +170,8 @@ internal sealed class PetCatalog
                 throw new JsonException("形象锚点超出帧边界。");
             if (config.Mouth is { } mouth && !IsInsideFrame(mouth, first))
                 throw new JsonException("进食目标点超出帧边界。");
+            if (config.DragPivotX is double pivot && (pivot < 0 || pivot > first.Width))
+                throw new JsonException("拖动镜像轴超出帧边界。");
             if (config.EatArrivalFrame is int arrival &&
                 (arrival <= 0 || arrival >= (config.Animations["eat"]?.Frames?.Length ?? 0)))
                 throw new JsonException("进食抵达帧序号无效。");
@@ -299,7 +301,8 @@ internal sealed class PetCatalog
 internal sealed record PetPoint(double X, double Y);
 internal sealed record PetAnimation(string[] Frames, bool Loop, int? FrameRate = null);
 internal sealed record PetFile(string Id, string Name, int FrameRate, PetPoint Anchor, double ScaleBase,
-    Dictionary<string, PetAnimation> Animations, PetPoint? Mouth = null, int? EatArrivalFrame = null);
+    Dictionary<string, PetAnimation> Animations, PetPoint? Mouth = null, int? EatArrivalFrame = null,
+    double? DragPivotX = null);
 internal sealed record PetDefinition(PetFile Config, Dictionary<string, BitmapSource> Images, Rect VisibleBounds,
     Rect WalkVisibleBounds, BitmapSource TrayImage)
 {

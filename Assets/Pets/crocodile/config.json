@@ -3,6 +3,7 @@
   "name": "机甲鳄鱼",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
+  "dragPivotX": 101,
   "mouth": { "x": 66, "y": 115 },
   "eatArrivalFrame": 4,
   "scaleBase": 1,
@@ -178,13 +179,6 @@
       "frameRate": 10,
       "frames": [
         "drag-0.png"
-      ]
-    },
-    "swingRight": {
-      "loop": false,
-      "frameRate": 10,
-      "frames": [
-        "drag-1.png"
       ]
     },
     "land": {

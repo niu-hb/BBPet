@@ -62,14 +62,16 @@ internal sealed partial class PetWindow : Window
     private Point origin;
     private Point? home;
     private Point? displacedFrom;
-    private Point mouth = DefaultMouth;
+    private Point leftMouth = DefaultMouth;
+    private bool FacingRight => ReferenceEquals(image.RenderTransform, FaceRight);
+    private Point Mouth => FacingRight ? new Point(2 * Feet.X - leftMouth.X, leftMouth.Y) : leftMouth;
     private Rect normalSprite;
     private Rect rightFacingSprite;
     private Rect walkSprite;
     private Rect Sprite => pose switch
     {
         Pose.Walking => walkSprite,
-        Pose.Lying when ReferenceEquals(image.RenderTransform, FaceRight) => rightFacingSprite,
+        _ when FacingRight => rightFacingSprite,
         _ => normalSprite
     };
     private Rect windowBounds;
@@ -229,8 +231,13 @@ internal sealed partial class PetWindow : Window
         scene.RenderTransform = new ScaleTransform(scale, scale);
         var frame = pet.Frame("idle", 0);
         double factor = BodyHeight * pet.Config.ScaleBase / frame.PixelHeight;
+        dragMirrorOffset = pet.Has(HeldClip) && pet.Has("swingLeft") && !pet.Has("swingRight")
+            ? (pet.Config.DragPivotX - pet.Config.Anchor.X) * factor * scale
+            : null;
+        if (definitionChanged && pose == Pose.Sitting && !dragMirrorOffset.HasValue)
+            image.RenderTransform = Transform.Identity;
         Point imageOrigin = Feet - pet.Offset(frame, BodyHeight * pet.Config.ScaleBase);
-        mouth = pet.Config.Mouth is { } point
+        leftMouth = pet.Config.Mouth is { } point
             ? imageOrigin + new Vector(point.X, point.Y) * factor
             : DefaultMouth;
         normalSprite = new Rect(imageOrigin + (Vector)pet.VisibleBounds.TopLeft * factor,
@@ -560,7 +567,7 @@ internal sealed partial class PetWindow : Window
         {
             double remaining = stageStart + pet.EatArrivalSeconds(duration) - movingStart;
             double progress = remaining > 0 ? Math.Clamp((now - movingStart) / remaining, 0, 1) : 1;
-            Position(moving, movingOrigin + (mouth - movingOrigin) * progress);
+            Position(moving, movingOrigin + (Mouth - movingOrigin) * progress);
             moving.Opacity = movingStartOpacity * (1 - progress);
         }
     }

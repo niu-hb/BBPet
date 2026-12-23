@@ -3,6 +3,7 @@
   "name": "机甲兔",
   "frameRate": 8,
   "anchor": { "x": 96, "y": 179 },
+  "dragPivotX": 91,
   "mouth": { "x": 69, "y": 117 },
   "eatArrivalFrame": 4,
   "scaleBase": 1.15,
@@ -187,13 +188,6 @@
       "frameRate": 10,
       "frames": [
         "drag-0.png"
-      ]
-    },
-    "swingRight": {
-      "loop": false,
-      "frameRate": 10,
-      "frames": [
-        "drag-1.png"
       ]
     },
     "land": {

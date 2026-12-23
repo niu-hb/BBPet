@@ -137,9 +137,18 @@ internal sealed partial class PetWindow
         held.Orb.RenderTransform = IsAtMouth(center) ? new ScaleTransform(FeedScale, FeedScale) : Transform.Identity;
     }
 
-    // Orbs wait above or below the pet, so only one that was dragged onto the pet itself counts.
-    private bool IsAtMouth(Point center) => center.Y >= Sprite.Top && center.Y <= Sprite.Bottom &&
-        (center - (mouth + new Vector(0, FeedDrop))).Length <= FeedReach;
+    private bool IsAtMouth(Point center)
+    {
+        // 电量球停在宠物上下方，只有拖进宠物范围才算喂食。
+        if (center.Y < Sprite.Top || center.Y > Sprite.Bottom)
+            return false;
+
+        // 低头进食时的接球点比待机嘴部低，判定范围要覆盖抬头和低头两种姿势。
+        Point target = Mouth;
+        double upper = Math.Min(target.Y, Sprite.Top + Sprite.Height / 2);
+        target.Y = Math.Clamp(center.Y, upper, target.Y + FeedDrop);
+        return (center - target).Length <= FeedReach;
+    }
 
     private void ReleaseOrb(string id)
     {

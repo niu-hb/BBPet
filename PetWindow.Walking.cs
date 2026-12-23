@@ -102,7 +102,7 @@ internal sealed partial class PetWindow
         RecordInteraction();
         if (next != Pose.Walking)
             returningHome = false;
-        if (next == Pose.Sitting)
+        if (next == Pose.Sitting && !dragMirrorOffset.HasValue)
             image.RenderTransform = Transform.Identity;
         Point previousOrigin = origin;
         if (placed)
