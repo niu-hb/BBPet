@@ -120,7 +120,8 @@ internal sealed partial class App : Application
         history.Load();
         monitor = new(config, history, () => store.Save(config), Dispatcher);
         PetDefinition definition = catalog.GetCurrent(config);
-        pet = new(config, definition, Save, monitor.RequestRefresh, HidePet, OpenBatteryDetails);
+        pet = new(config, definition, Save, monitor.RequestRefresh, HidePet, () => tray?.IsRegistered == true,
+            new(OpenBatteryDetails, () => batteryWindow?.IsVisible == true ? batteryDevice : null, () => batteryWindow?.Hide()));
         petRotationTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
         petRotationTimer.Tick += (_, _) => AutoSwitchPet();
         pet.Closing += (_, e) =>
@@ -159,7 +160,7 @@ internal sealed partial class App : Application
         if (!IsDebugBuild)
         {
             using var icon = PetTrayIcon.Create(definition.TrayImage);
-            tray = new TrayIcon(icon, BuildTrayMenu(), ShowPet);
+            tray = new TrayIcon(icon, BuildTrayMenu(), TogglePet);
         }
         activationWait = ThreadPool.RegisterWaitForSingleObject(activate!, (_, _) =>
             Dispatcher.BeginInvoke(ShowPet), null, Timeout.Infinite, executeOnlyOnce: false);

@@ -13,6 +13,7 @@ internal sealed class BatteryOrb : FrameworkElement
     private const double RingThickness = 2.6;
     private const int HighLevel = 60;
     private const double MinimumArcOpacity = 0.65;
+    private const string ClickHint = "\n单击查看详情，拖到嘴边喂给宠物";
     private static readonly Point Center = new(Diameter / 2, Diameter / 2);
     private static Typeface captionTypeface = new(SystemFonts.MessageFontFamily, FontStyles.Normal,
         FontWeights.SemiBold, FontStretches.Normal);
@@ -51,9 +52,9 @@ internal sealed class BatteryOrb : FrameworkElement
             Tick(0);
         }
         readingLabel = !device.Connected ? "未连接" : device.IsCached ? "上次" : null;
-        var details = new ToolTip { Content = DetailText(device) };
+        var details = new ToolTip { Content = DetailText(device) + ClickHint };
         ToolTip = details;
-        ToolTipOpening += (_, _) => details.Content = DetailText(this.device!);
+        ToolTipOpening += (_, _) => details.Content = DetailText(this.device!) + ClickHint;
         Width = Height = Diameter;
         SetAutomationName($"{device.Name} · {device.Status}");
     }

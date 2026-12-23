@@ -13,6 +13,7 @@ internal sealed class TrayIcon : IDisposable
 {
     private const int CallbackMessage = 0x8000 + 1;
     private const int ContextMenuMessage = 0x007B;
+    private const int LeftButtonUp = 0x0202;
     private const int LeftDoubleClick = 0x0203;
     private const int RightButtonUp = 0x0205;
     private const int WordBits = 16;
@@ -21,17 +22,18 @@ internal sealed class TrayIcon : IDisposable
     private const int MaxBalloonText = 255;
     private const IconDataMembers GuidFlag = (IconDataMembers)0x20;
     private readonly TrayMenuWindow menu;
-    private readonly Action activate;
+    private readonly Action toggle;
     private readonly HwndSource source;
     private readonly uint taskbarCreated;
     private Icon icon;
     private NotifyIconData data;
     private bool modernCallbacks;
+    private bool ignoreNextRelease;
 
-    public TrayIcon(Icon icon, TrayMenuWindow menu, Action activate)
+    public TrayIcon(Icon icon, TrayMenuWindow menu, Action toggle)
     {
         this.menu = menu;
-        this.activate = activate;
+        this.toggle = toggle;
         this.icon = (Icon)icon.Clone();
         source = new HwndSource(new HwndSourceParameters("BBPet notification area")
         {
@@ -129,7 +131,14 @@ internal sealed class TrayIcon : IDisposable
 
         int notification = (int)(lParam.ToInt64() & WordMask);
         if (notification == LeftDoubleClick)
-            activate();
+            // The first click has already acted. The release that follows must not undo it.
+            ignoreNextRelease = true;
+        else if (notification == LeftButtonUp)
+        {
+            if (!ignoreNextRelease)
+                toggle();
+            ignoreNextRelease = false;
+        }
         else if (notification == (modernCallbacks ? ContextMenuMessage : RightButtonUp))
         {
             // Let Explorer finish the triggering mouse message before activating the tray menu.

@@ -10,7 +10,6 @@ internal sealed partial class PetWindow
 {
     private const int ExtendedStyle = -20;
     private const int ToolWindowStyle = 0x80;
-    private static readonly TimeSpan SingleClickDelay = TimeSpan.FromMilliseconds(300);
 
     // ShowInTaskbar alone still lists the pet in Alt+Tab.
     protected override void OnSourceInitialized(EventArgs e)
@@ -18,6 +17,7 @@ internal sealed partial class PetWindow
         base.OnSourceInitialized(e);
         IntPtr window = new WindowInteropHelper(this).Handle;
         SetWindowLong(window, ExtendedStyle, GetWindowLong(window, ExtendedStyle) | ToolWindowStyle);
+        HwndSource.FromHwnd(window).AddHook(OnMouseActivate);
     }
 
     private void Place()
@@ -137,6 +137,7 @@ internal sealed partial class PetWindow
             bounds.Union(transformationBounds);
         if (portal != Portal.Closed)
             bounds.Union(portalBounds);
+        bounds.Union(feedBounds);
         bounds.Inflate(PetLayout.Padding, PetLayout.Padding);
         windowBounds = bounds;
         Canvas.SetLeft(scene, -bounds.Left * scale);
@@ -162,13 +163,14 @@ internal sealed partial class PetWindow
 
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
+        // Activating the window may take the capture away, so do that first.
+        bool repeated = BeginPress(PetTarget);
         if (!image.CaptureMouse())
             return;
         if (pose != Pose.Sitting)
             SetPose(Pose.Sitting);
-        press = (DesktopPointer(e), Now < doubleClickUntil);
-        // This press belongs to a double-click or starts a drag. Neither should carry out the click before it.
-        singleClickTimer.Stop();
+        press = (DesktopPointer(), repeated);
+        holdTimer.Start();
         dragOrigin = origin;
         lastDragX = 0;
         e.Handled = true;
@@ -178,11 +180,15 @@ internal sealed partial class PetWindow
     {
         if (press is not { } gesture || e.LeftButton != MouseButtonState.Pressed)
             return;
-        var delta = DesktopPointer(e) - gesture.Start;
-        if (!dragging && Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+        var delta = DesktopPointer() - gesture.Start;
+        if (!dragging && !IsDrag(delta))
             return;
-        dragging = true;
+        if (!dragging)
+        {
+            dragging = true;
+            holdTimer.Stop();
+            CloseHole();
+        }
         displacedFrom = null;
         // Follow the pointer, not the pet: the pet stops at the screen edge while the pointer goes on.
         TrackDragSwing(delta.X - lastDragX);
@@ -193,38 +199,42 @@ internal sealed partial class PetWindow
 
     private void OnRelease(object sender, MouseButtonEventArgs e)
     {
-        if (press is not { } gesture)
-            return;
-        bool clicked = !dragging;
-        EndDrag();
-        image.ReleaseMouseCapture();
-        if (clicked && gesture.SecondClick)
-        {
-            doubleClickUntil = 0;
-            hide();
-        }
-        else if (clicked)
-        {
-            // ClickCount restarts when the window moves under the pointer, which happens whenever orbs appear.
-            // Recognize the double-click by time instead.
-            doubleClickUntil = Now + DoubleClickTime.TotalSeconds;
-            // Waiting for the whole double-click time would make every click feel slow. Most second clicks come sooner,
-            // and a later one still hides the pet.
-            singleClickTimer.Interval = DoubleClickTime < SingleClickDelay ? DoubleClickTime : SingleClickDelay;
-            singleClickTimer.Start();
-        }
         e.Handled = true;
+        if (press is not { } gesture)
+        {
+            // The open "+N" list received the press, which closed it.
+            IgnoreRepeats(PetTarget);
+            return;
+        }
+        bool clicked = !dragging;
+        bool held = clicked && portal == Portal.Ready;
+        EndDrag();
+        if (held)
+        {
+            hide();
+            // Still open if the pet had to stay because the tray icon is gone.
+            CloseHole();
+        }
+        image.ReleaseMouseCapture();
+        if (clicked && !held && !gesture.Repeated)
+            Advance();
     }
 
-    private Point DesktopPointer(MouseEventArgs e) =>
-        PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(PointToScreen(e.GetPosition(this)));
+    // Mouse events are relative to the window, which moves and changes its size during a gesture.
+    private Point DesktopPointer()
+    {
+        Point pixels = GetCursorPos(out var pointer) ? new(pointer.X, pointer.Y) : PointToScreen(Mouse.GetPosition(this));
+        return PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice.Transform(pixels);
+    }
 
     private void EndDrag()
     {
         press = null;
+        holdTimer.Stop();
         if (!dragging)
             return;
         dragging = false;
+        repeatUntil = 0;
         if (pet.Has("land"))
             PlayPetMotion("land", Now);
         RecordInteraction();
@@ -234,6 +244,10 @@ internal sealed partial class PetWindow
     }
 
     private static TimeSpan DoubleClickTime => TimeSpan.FromMilliseconds(GetDoubleClickTime());
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetCursorPos(out System.Drawing.Point point);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetDoubleClickTime();

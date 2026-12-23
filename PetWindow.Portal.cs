@@ -7,7 +7,9 @@ namespace BBPet;
 // Hiding and showing the pet: a black hole pulls it in, and lets it jump out again.
 internal sealed partial class PetWindow
 {
-    private enum Portal { Closed, Leaving, Arriving }
+    private enum Portal { Closed, Ready, Canceled, Leaving, Arriving }
+    private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(800);
+    private const double CancelSeconds = 0.18;
     private const double HoleRatio = 0.68;
     private const double LeaveSeconds = 1.0;
     private const double LeaveHoleOpened = 0.24;
@@ -37,6 +39,7 @@ internal sealed partial class PetWindow
     private readonly TranslateTransform portalOffset = new();
     private Portal portal;
     private double portalStart;
+    private double holeOpened;
     private Rect portalBounds;
 
     // False as soon as the pet starts to leave.
@@ -54,16 +57,45 @@ internal sealed partial class PetWindow
         Panel.SetZIndex(holeBack, BehindPet);
     }
 
+    // Holding the pet opens the hole behind it. Letting go sends the pet in, and moving it closes the hole again.
+    private void OpenHole()
+    {
+        holdTimer.Stop();
+        if (press is null || dragging || portal != Portal.Closed || !canHide())
+            return;
+        EndTransformation();
+        portal = Portal.Ready;
+        portalStart = Now;
+        PlaceHole();
+        TickPortal(portalStart);
+        UpdateViewport();
+        SelectFrameSource();
+    }
+
+    private void CloseHole()
+    {
+        if (portal != Portal.Ready)
+            return;
+        holeOpened = HoleProgress(Now);
+        portal = Portal.Canceled;
+        portalStart = Now;
+    }
+
+    // The hole opens exactly as at the beginning of leaving, so that leaving can continue from here.
+    private double HoleProgress(double now) => Math.Min((now - portalStart) / LeaveSeconds, LeaveHoleOpened);
+
+    private static double HoleSize(double progress) => EaseOut(Phase(progress, 0, LeaveHoleOpened));
+
     public void Depart()
     {
         if (!IsPresent)
             return;
-        singleClickTimer.Stop();
+        double opened = portal == Portal.Ready ? HoleProgress(Now) : 0;
         ClosePortal();
         if (stage != Stage.Idle || notice is not null)
             Collapse();
         EndTransformation();
-        OpenPortal(Portal.Leaving);
+        OpenPortal(Portal.Leaving, opened);
         SelectFrameSource();
     }
 
@@ -78,14 +110,22 @@ internal sealed partial class PetWindow
         portalStart = Now;
     }
 
-    private void OpenPortal(Portal direction)
+    private void OpenPortal(Portal direction, double progress = 0)
     {
         portal = direction;
-        portalStart = Now;
+        double now = Now;
+        portalStart = now - progress * LeaveSeconds;
         image.Opacity = 0;
         scene.IsHitTestVisible = false;
         bubble.Visibility = badge.Visibility = Visibility.Collapsed;
+        PlaceHole();
+        portalPet.Visibility = Visibility.Visible;
+        TickPortal(now);
+        UpdateViewport();
+    }
 
+    private void PlaceHole()
+    {
         Point center = new(Sprite.Left + Sprite.Width / 2, Sprite.Top + Sprite.Height / 2);
         double radius = Math.Max(normalSprite.Width, normalSprite.Height) * HoleRatio;
         portalBounds = new Rect(center.X - radius, center.Y - radius, 2 * radius, 2 * radius);
@@ -96,15 +136,18 @@ internal sealed partial class PetWindow
         }
         portalRotation.CenterX = portalScale.CenterX = center.X;
         portalRotation.CenterY = portalScale.CenterY = center.Y;
-        holeBack.Visibility = portalPet.Visibility = holeFront.Visibility = Visibility.Visible;
-        TickPortal(portalStart);
-        UpdateViewport();
+        holeBack.Visibility = holeFront.Visibility = Visibility.Visible;
     }
 
     private void TickPortal(double now)
     {
         if (portal == Portal.Closed)
             return;
+        if (portal is Portal.Ready or Portal.Canceled)
+        {
+            TickHole(now);
+            return;
+        }
         bool leaving = portal == Portal.Leaving;
         double progress = (now - portalStart) / (leaving ? LeaveSeconds : ArriveSeconds);
         if (progress >= 1)
@@ -129,10 +172,22 @@ internal sealed partial class PetWindow
             JumpOut(progress);
     }
 
+    private void TickHole(double now)
+    {
+        double elapsed = now - portalStart;
+        Panel.SetZIndex(holeFront, InFrontOfPet);
+        if (portal == Portal.Ready)
+            ShowHole(elapsed / LeaveSeconds, HoleSize(HoleProgress(now)), 0);
+        else if (elapsed < CancelSeconds)
+            ShowHole(elapsed / LeaveSeconds, HoleSize(holeOpened) * (1 - EaseIn(elapsed / CancelSeconds)), 0);
+        else
+            ClosePortal();
+    }
+
     private void Leave(double progress)
     {
         double closing = Phase(progress, PullEnd, 1);
-        double open = EaseOut(Phase(progress, 0, LeaveHoleOpened)) * (1 - EaseIn(closing));
+        double open = HoleSize(progress) * (1 - EaseIn(closing));
         ShowHole(progress, open, Math.Sin(Math.PI * closing));
         Panel.SetZIndex(holeFront, InFrontOfPet);
 

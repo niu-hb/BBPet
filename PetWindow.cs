@@ -30,7 +30,8 @@ internal sealed partial class PetWindow : Window
     private readonly Action save;
     private readonly Action refresh;
     private readonly Action hide;
-    private readonly Action<string, Rect> showDetails;
+    private readonly Func<bool> canHide;
+    private readonly BatteryDetails details;
     private readonly Canvas viewport = new() { ClipToBounds = true };
     private readonly Canvas scene = new() { Width = SceneWidth, Height = SceneHeight };
     private readonly Image image = new() { Cursor = Cursors.Hand, Stretch = Stretch.Fill };
@@ -55,9 +56,8 @@ internal sealed partial class PetWindow : Window
     private double movingStart;
     private double movingStartOpacity;
     private Point aggregatePosition;
-    private (Point Start, bool SecondClick)? press;
-    private double doubleClickUntil;
-    private readonly DispatcherTimer singleClickTimer = new();
+    private (Point Start, bool Repeated)? press;
+    private readonly DispatcherTimer holdTimer = new() { Interval = HoldDuration };
     private Point dragOrigin;
     private Point origin;
     private Point? home;
@@ -85,14 +85,15 @@ internal sealed partial class PetWindow : Window
     private TimeSpan? lastRendering;
 
     public PetWindow(Configuration config, PetDefinition pet, Action save, Action refresh,
-        Action hide, Action<string, Rect> showDetails)
+        Action hide, Func<bool> canHide, BatteryDetails details)
     {
         this.config = config;
         this.pet = pet;
         this.save = save;
         this.refresh = refresh;
         this.hide = hide;
-        this.showDetails = showDetails;
+        this.canHide = canHide;
+        this.details = details;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
@@ -108,13 +109,8 @@ internal sealed partial class PetWindow : Window
         Title = "蓝电兽 BBPet";
         WindowStartupLocation = WindowStartupLocation.Manual;
         restTimer.Tick += Render;
-        orbClickTimer.Tick += (_, _) => ShowClickedOrb();
-        singleClickTimer.Tick += (_, _) =>
-        {
-            singleClickTimer.Stop();
-            if (IsPresent)
-                Advance();
-        };
+        holdTimer.Tick += (_, _) => OpenHole();
+        overflowTimer.Tick += (_, _) => ReleaseOverflow();
         viewport.Children.Add(scene);
         Content = viewport;
 
@@ -139,8 +135,16 @@ internal sealed partial class PetWindow : Window
         image.MouseMove += OnDrag;
         image.MouseMove += (_, e) => Rub(e.GetPosition(scene));
         image.MouseLeftButtonUp += OnRelease;
-        image.LostMouseCapture += (_, _) => EndDrag();
-        PreviewMouseDown += (_, _) => RecordInteraction();
+        image.LostMouseCapture += (_, _) =>
+        {
+            EndDrag();
+            CloseHole();
+        };
+        PreviewMouseDown += (_, _) =>
+        {
+            RecordInteraction();
+            RememberDetails();
+        };
         IsVisibleChanged += (_, _) => OnVisibilityChanged();
         Loaded += (_, _) =>
         {
@@ -151,7 +155,7 @@ internal sealed partial class PetWindow : Window
     }
 
     public bool IsExpanded => stage == Stage.Expanded;
-    public bool IsBeingDragged => press is not null;
+    public bool IsBeingDragged => press is not null || orbPress is not null;
 
     public void RecordInteraction() => lastInteraction = Now;
 
@@ -280,7 +284,8 @@ internal sealed partial class PetWindow : Window
     {
         allDevices = devices;
         bluetooth = state;
-        if (stage is Stage.Eating or Stage.Burping)
+        // A held orb must not be replaced. Its release applies the readings.
+        if (stage is Stage.Eating or Stage.Burping || orbPress is not null)
             return;
 
         var next = devices.Where(x => BatteryDevice.ShouldShow(x, config.Visibility.ConnectionScope,
@@ -350,7 +355,7 @@ internal sealed partial class PetWindow : Window
             var position = positions[i];
             var orb = new BatteryOrb(visible[i], config.LowBattery.ClearThreshold);
             orbs.Add(visible[i].Id, (orb, position));
-            HandleClicks(orb, visible[i].Id);
+            HandleOrb(orb, visible[i].Id);
             Attach(orb, position);
         }
         if (total > VisibleLimit)
@@ -398,12 +403,7 @@ internal sealed partial class PetWindow : Window
         if (remaining <= 0)
             return;
         aggregate = new BatteryOrb(remaining);
-        aggregate.MouseLeftButtonUp += (_, e) =>
-        {
-            if (IsExpanded)
-                ShowOverflow();
-            e.Handled = true;
-        };
+        HandleOverflow(aggregate);
         Attach(aggregate, aggregatePosition);
     }
 
@@ -422,6 +422,10 @@ internal sealed partial class PetWindow : Window
 
     private void ClearOrbits()
     {
+        orbPress = null;
+        overflowPress = null;
+        feeding = false;
+        feedBounds = Rect.Empty;
         overflow.IsOpen = false;
         overflow.Child = null;
         foreach (var (orb, _) in orbs.Values)
@@ -441,21 +445,21 @@ internal sealed partial class PetWindow : Window
         var list = new StackPanel();
         foreach (var device in visible.Skip(VisibleLimit))
         {
-            var details = new ToolTip { Content = BatteryOrb.DetailText(device) };
+            var tip = new ToolTip { Content = BatteryOrb.DetailText(device) };
             var item = new TextBlock
             {
                 Text = $"{device.Name}   {device.Status}", Foreground = Theme.Brush("HudText"),
                 Margin = new Thickness(4, 5, 4, 5), TextWrapping = TextWrapping.Wrap,
-                ToolTip = details, Cursor = Cursors.Hand
+                ToolTip = tip, Cursor = Cursors.Hand
             };
             // These devices have no orb of their own, so a single click is all they need.
             item.MouseLeftButtonUp += (_, _) =>
             {
                 overflow.IsOpen = false;
                 if (aggregate is not null)
-                    showDetails(device.Id, ScreenBounds(aggregate));
+                    details.Show(device.Id, ScreenBounds(aggregate));
             };
-            item.ToolTipOpening += (_, _) => details.Content =
+            item.ToolTipOpening += (_, _) => tip.Content =
                 BatteryOrb.DetailText(visible.FirstOrDefault(x => x.Id == device.Id) ?? device);
             list.Children.Add(item);
         }
@@ -469,6 +473,7 @@ internal sealed partial class PetWindow : Window
                 Content = list, MaxWidth = 320, MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             }
         };
+        KeepOverflowOpen();
         overflow.IsOpen = true;
     }
 
@@ -599,7 +604,7 @@ internal sealed partial class PetWindow : Window
 
     private void UpdateLabels(double now)
     {
-        if (portal != Portal.Closed)
+        if (portal is Portal.Leaving or Portal.Arriving)
             return;
         AdvanceNotices(now);
         bool low = notice?.Threshold is not null || visible.Any(x => x.Connected && x.Battery < config.LowBattery.ClearThreshold);
