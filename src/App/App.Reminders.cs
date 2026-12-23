@@ -31,6 +31,8 @@ internal sealed partial class App
         ConfigureReminders();
         foreach (var (reminder, step) in steps.Where(x => x.Step.Fire))
         {
+            if (HoldBack(reminder.Id, reminder.Text, isBattery: false, () => true))
+                continue;
             pet.Remind(reminder.Text);
             tray?.ShowNotification("蓝电兽 · 提醒", reminder.Text,
                 config.ReminderSound ? BalloonFlags.Info : BalloonFlags.Info | BalloonFlags.NoSound);

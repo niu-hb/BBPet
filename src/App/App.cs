@@ -141,7 +141,7 @@ internal sealed partial class App : Application
         {
             pet.UpdateDevices(devices, state);
             settings?.UpdateDeviceDetails(devices);
-            tray?.UpdateTip(TrayBatteryTip.Build(devices, state, config.Visibility));
+            UpdateTrayTip();
             UpdateTrayMark(devices);
             if (batteryWindow?.IsVisible == true)
                 UpdateBatteryDetails();
@@ -150,7 +150,7 @@ internal sealed partial class App : Application
         monitor.Charged += OnBatteryFull;
         monitor.ConnectionChanged += device =>
         {
-            if (config.Devices.ConnectionNotices && !config.Devices.MutedConnections.Contains(device.Id))
+            if (!IsQuiet && config.Devices.ConnectionNotices && !config.Devices.MutedConnections.Contains(device.Id))
                 pet.NotifyConnection(device);
         };
 
@@ -173,6 +173,7 @@ internal sealed partial class App : Application
             pet.Show();
         hotkeys = new(config.Hotkeys, StartWalk, pet.StopWalk, ReturnHome, SwitchPet);
         ConfigureAutoSwitch();
+        ConfigureQuiet();
         ConfigureReminders();
         ConfigureUpdates();
         monitor.Start(() => (pet.IsVisible && pet.IsExpanded) || batteryWindow?.IsVisible == true);
@@ -205,6 +206,7 @@ internal sealed partial class App : Application
         history.Save();
         fullscreenTimer?.Stop();
         petRotationTimer?.Stop();
+        quietTimer?.Stop();
         reminderTimer?.Stop();
         updateTimer?.Stop();
         hotkeys?.Dispose();
@@ -248,6 +250,8 @@ internal sealed partial class App : Application
         var appearances = Add("切换形象", "\uE895", null);
         appearanceMenus.Add(appearances);
         PopulateThemeMenu(Add("界面风格", "\uE790", null));
+        var quiet = Add("免打扰", "\uE708", ToggleQuiet);
+        quiet.IsCheckable = true;
         menu.Items.Add(new Separator { Style = (Style)MenuStyles["PetMenuDivider"] });
         Add("设置", "\uE713", ShowSettings);
         Add("退出", "\uE8AC", () => Quit());
@@ -258,6 +262,7 @@ internal sealed partial class App : Application
                 visibility.Header = config.Window.Hidden ? "显示" : "隐藏";
                 visibility.IsEnabled = tray?.IsRegistered == true;
             }
+            quiet.IsChecked = IsQuiet;
             PopulateAppearanceMenu(appearances);
         };
 
@@ -400,6 +405,7 @@ internal sealed partial class App : Application
                 pet.RefreshAlertPreferences();
                 ConfigureFullscreen();
                 ConfigureAutoSwitch();
+                ConfigureQuiet();
                 ConfigureReminders();
                 ConfigureUpdates();
                 monitor.RefreshView();

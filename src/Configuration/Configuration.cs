@@ -73,6 +73,14 @@ internal sealed record FullBatterySettings(bool Enabled = true, int Level = Full
     public const int RearmMargin = 5;
     public bool IsValid() => Level is >= MinimumLevel and <= MaximumLevel;
 }
+// Enabled lasts until it is turned off again. Scheduled only applies within the slots.
+internal sealed record QuietSettings(bool Enabled = false, bool Scheduled = false, string Slots = QuietSettings.DefaultSlots)
+{
+    public const string DefaultSlots = "22:00-08:00";
+    public bool IsValid() => Slots is not null && (!Scheduled || PetScheduleSettings.ParseSlots(Slots) is not null);
+    public bool InPeriod(DateTime now) => Scheduled &&
+        PetScheduleSettings.ParseSlots(Slots)?.Any(x => x.Contains((int)now.TimeOfDay.TotalMinutes)) == true;
+}
 internal sealed record UpdateSettings(bool AutoCheck = false, string? NotifiedVersion = null);
 internal enum BatterySource { WindowsProperty, Gatt }
 internal sealed record DeviceCache(int? LastBattery, DateTimeOffset? DisconnectedAt, BatterySource? Source = null,
@@ -100,6 +108,7 @@ internal sealed class Configuration
     public PollingSettings Polling { get; set; } = new();
     public LowBatterySettings LowBattery { get; set; } = LowBatterySettings.Default;
     public FullBatterySettings FullBattery { get; set; } = new();
+    public QuietSettings Quiet { get; set; } = new();
     public UpdateSettings Updates { get; set; } = new();
     public HotkeySettings Hotkeys { get; set; } = HotkeySettings.Default;
     public FrameSettings FrameRate { get; set; } = new();
@@ -121,7 +130,8 @@ internal sealed class Configuration
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
             Devices.MutedConnections is null || Devices.MutedFull is null || FullPending is null ||
-            FullBattery?.IsValid() != true || Updates is null || Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
+            FullBattery?.IsValid() != true || Quiet?.IsValid() != true || Updates is null ||
+            Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
             Reminders is null || Reminders.Any(x => x?.IsValid() != true) ||
             AlertState is null || LowBattery?.Thresholds is not { Length: > 0 } ||
             LowBattery.Thresholds.Any(x => x <= 0 || x >= LowBattery.ClearThreshold) ||

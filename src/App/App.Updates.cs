@@ -35,6 +35,11 @@ internal sealed partial class App
             if (exiting || !config.Updates.AutoCheck || !UpdateChecker.IsNewer(latest) ||
                 config.Updates.NotifiedVersion == latest.ToString() || tray?.IsRegistered != true)
                 return;
+            if (IsQuiet)
+            {
+                updateTimer.Interval = UpdateRetryInterval;
+                return;
+            }
             tray.ShowNotification("蓝电兽 · 发现新版本", $"{latest} 可以下载了，点击打开下载页。",
                 BalloonFlags.Info | BalloonFlags.NoSound, UpdateChecker.OpenDownloadPage);
             config.Updates = config.Updates with { NotifiedVersion = latest.ToString() };

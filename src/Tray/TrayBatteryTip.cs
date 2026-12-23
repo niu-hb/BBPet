@@ -7,15 +7,17 @@ internal static class TrayBatteryTip
     private const int DeviceLimit = 3;
     private const int NameLimit = 20;
 
-    public static string Build(IReadOnlyList<BatteryDevice> devices, BluetoothState state, VisibilitySettings visibility)
+    public static string Build(IReadOnlyList<BatteryDevice> devices, BluetoothState state, VisibilitySettings visibility,
+        bool quiet)
     {
+        string title = quiet ? $"{Title} · 免打扰" : Title;
         var connected = devices.Where(x => x.Connected && x.Battery.HasValue && x.ShouldShow(visibility))
             .OrderBy(x => x.Battery).ToArray();
         if (connected.Length == 0)
-            return $"{Title}\n{EmptyText(state)}";
+            return $"{title}\n{EmptyText(state)}";
 
         var lines = connected.Take(DeviceLimit)
-            .Select(x => $"{Shorten(x.Name)} {x.Level}{(x.IsCached ? "（上次）" : "")}").Prepend(Title);
+            .Select(x => $"{Shorten(x.Name)} {x.Level}{(x.IsCached ? "（上次）" : "")}").Prepend(title);
         if (connected.Length > DeviceLimit)
             lines = lines.Append($"另有 {connected.Length - DeviceLimit} 台设备");
         return string.Join('\n', lines);

@@ -525,6 +525,17 @@
                                 <CheckBox x:Name="ReminderSound" Content="Windows 通知带提示音" Margin="0,12,0,0" />
                             </StackPanel>
                         </local:Plate>
+                        <local:Plate Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="免打扰" Style="{StaticResource Heading}" />
+                                <CheckBox x:Name="QuietEnabled" Content="立即开启，直到手动关闭" />
+                                <CheckBox x:Name="QuietScheduled" Content="每天按时段自动开启" Margin="0,4,0,0" />
+                                <Label Target="{Binding ElementName=QuietSlots}" Content="时段（多段用逗号分隔，可跨零点）" Padding="0,0,0,4" Margin="0,8,0,0" />
+                                <TextBox x:Name="QuietSlots" />
+                                <TextBlock Text="开启期间，宠物不冒泡，也不发送 Windows 通知，包括电量、连接、自定义提醒和新版本。结束后会汇总期间的电量和自定义提醒。托盘红点和电量球照常显示。右键菜单的「免打扰」可随时开关，在时段内关闭则到该时段结束前有效。"
+                                           Style="{StaticResource HelpBody}" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </local:Plate>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -607,7 +618,7 @@
                                 <TextBlock Text="单击宠物展开电量球，再单击一次会依次吃掉全部电量球。单击某个电量球可查看该设备的电量详情，把它拖到宠物嘴边则只吃掉这一个。进食时单击宠物可跳过动画并收起。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="不按鼠标，在宠物头上来回滑动可以摸头。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="拖动宠物可调整位置。拔掉显示器或分辨率改变时，宠物会移到可见位置，恢复后回到原处。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
-                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、打开设置。按住宠物约 0.8 秒，出现黑洞后松手即可隐藏，移动一下则取消。单击托盘图标可隐藏或重新显示宠物。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
+                                <TextBlock Text="右键宠物或托盘图标可隐藏、散步、卧趴、切换形象和界面风格、开关免打扰、打开设置。按住宠物约 0.8 秒，出现黑洞后松手即可隐藏，移动一下则取消。单击托盘图标可隐藏或重新显示宠物。" Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <TextBlock Text="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。其他应用全屏时，宠物会暂时隐藏。这些都可在「常规」中修改。" Style="{StaticResource HelpBody}" />
                             </StackPanel>
                         </local:Plate>

@@ -72,6 +72,7 @@ public partial class SettingsWindow : Window
         InitializeLowBattery();
         ConnectionNotices.IsChecked = config.Devices.ConnectionNotices;
         InitializeReminders();
+        InitializeQuiet();
         InitializeUpdates();
         HideInFullscreen.IsChecked = config.Window.HideInFullscreen;
         IdleLieMinutes.Text = config.Window.IdleLieMinutes.ToString();
@@ -235,7 +236,7 @@ public partial class SettingsWindow : Window
 
         if (ReadLowBattery() is not { } lowBattery || ReadFullBattery() is not { } fullBattery ||
             ReadRotation() is not { } rotation ||
-            ReadSchedule() is not { } schedule || ReadReminders() is not { } reminders)
+            ReadSchedule() is not { } schedule || ReadReminders() is not { } reminders || ReadQuiet() is not { } quiet)
             return;
 
         int selectedRate = (int)Rate.SelectedValue;
@@ -262,6 +263,7 @@ public partial class SettingsWindow : Window
             Hotkeys = ReadShortcuts(),
             LowBattery = lowBattery,
             FullBattery = fullBattery,
+            Quiet = quiet,
             Updates = config.Updates with { AutoCheck = AutoCheckUpdates.IsChecked == true },
             Usage = config.Usage,
             Reminders = reminders,
@@ -305,6 +307,7 @@ public partial class SettingsWindow : Window
         config.AlertState = draft.AlertState;
         config.FullBattery = draft.FullBattery;
         config.FullPending = draft.FullPending;
+        config.Quiet = draft.Quiet;
         config.Updates = draft.Updates;
     }
 
