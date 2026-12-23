@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,pubxml,json,yml}]
+indent_size = 2
+
+[*.cs]
+max_line_length = 140
+csharp_style_namespace_declarations = file_scoped:suggestion
+dotnet_sort_system_directives_first = true
+csharp_prefer_braces = when_multiline:silent
+# Folders group files by responsibility. All types stay in the BBPet namespace.
+dotnet_style_namespace_match_folder = false:none
+
+# Constants are PascalCase, other private fields camelCase without a prefix.
+dotnet_naming_rule.constants.symbols = constants
+dotnet_naming_rule.constants.style = pascal
+dotnet_naming_rule.constants.severity = suggestion
+dotnet_naming_symbols.constants.applicable_kinds = field, local
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_style.pascal.capitalization = pascal_case
