@@ -9,6 +9,8 @@ internal sealed partial class App
 {
     private const int MissedLines = 3;
     private static readonly TimeSpan QuietCheckInterval = TimeSpan.FromSeconds(10);
+    // Switching away for a moment should not bring up the summary just before the video or game returns.
+    private static readonly TimeSpan FullscreenQuietTail = TimeSpan.FromSeconds(5);
 
     // StillTrue is asked afterwards, because a device may have been charged or used meanwhile.
     private sealed record Missed(string Key, string Text, bool IsBattery, Func<bool> StillTrue);
@@ -18,9 +20,13 @@ internal sealed partial class App
     private bool wasQuiet;
     // Turning it off by hand during a scheduled period lasts until that period ends.
     private bool periodSkipped;
+    private long fullscreenQuietUntil;
 
     private bool InQuietPeriod => config.Quiet.InPeriod(DateTime.Now);
-    private bool IsQuiet => config.Quiet.Enabled || (InQuietPeriod && !periodSkipped);
+    // What the menu shows and switches. Fullscreen is left out, because opening the menu ends it.
+    private bool IsQuietChosen => config.Quiet.Enabled || (InQuietPeriod && !periodSkipped);
+    private bool IsQuiet => IsQuietChosen ||
+        (config.Quiet.InFullscreen && Environment.TickCount64 < fullscreenQuietUntil);
 
     private void ConfigureQuiet()
     {
@@ -30,6 +36,13 @@ internal sealed partial class App
             quietTimer.Tick += (_, _) => RefreshQuiet();
         }
         quietTimer.IsEnabled = config.Quiet.Scheduled;
+        RefreshQuiet();
+    }
+
+    private void ObserveFullscreen(bool active)
+    {
+        if (active)
+            fullscreenQuietUntil = Environment.TickCount64 + (long)FullscreenQuietTail.TotalMilliseconds;
         RefreshQuiet();
     }
 
@@ -47,7 +60,7 @@ internal sealed partial class App
 
     private void ToggleQuiet()
     {
-        bool enable = !IsQuiet;
+        bool enable = !IsQuietChosen;
         bool inPeriod = InQuietPeriod;
         var previous = config.Quiet;
         config.Quiet = previous with { Enabled = enable && !inPeriod };

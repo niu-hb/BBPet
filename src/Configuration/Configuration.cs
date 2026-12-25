@@ -74,7 +74,8 @@ internal sealed record FullBatterySettings(bool Enabled = true, int Level = Full
     public bool IsValid() => Level is >= MinimumLevel and <= MaximumLevel;
 }
 // Enabled lasts until it is turned off again. Scheduled only applies within the slots.
-internal sealed record QuietSettings(bool Enabled = false, bool Scheduled = false, string Slots = QuietSettings.DefaultSlots)
+internal sealed record QuietSettings(bool Enabled = false, bool Scheduled = false, string Slots = QuietSettings.DefaultSlots,
+    bool InFullscreen = true)
 {
     public const string DefaultSlots = "22:00-08:00";
     public bool IsValid() => Slots is not null && (!Scheduled || PetScheduleSettings.ParseSlots(Slots) is not null);
@@ -91,9 +92,9 @@ internal sealed class DeviceSettings
 {
     public List<string> Order { get; init; } = [];
     public Dictionary<string, string> Aliases { get; init; } = [];
-    public Dictionary<string, DeviceCache> Cache { get; init; } = [];
     // Types chosen by the user. Other devices use the recognized type.
     public Dictionary<string, DeviceType> Types { get; init; } = [];
+    public Dictionary<string, DeviceCache> Cache { get; init; } = [];
     public HashSet<string> MutedAlerts { get; init; } = [];
     public HashSet<string> MutedFull { get; init; } = [];
     public bool ConnectionNotices { get; init; } = true;

@@ -551,6 +551,7 @@
                             <StackPanel>
                                 <TextBlock Text="免打扰" Style="{StaticResource Heading}" />
                                 <CheckBox x:Name="QuietEnabled" Content="立即开启，直到手动关闭" />
+                                <CheckBox x:Name="QuietInFullscreen" Content="其他应用全屏时自动开启" Margin="0,4,0,0" />
                                 <CheckBox x:Name="QuietScheduled" Content="每天按时段自动开启" Margin="0,4,0,0" />
                                 <Label Target="{Binding ElementName=QuietSlots}" Content="时段（多段用逗号分隔，可跨零点）" Padding="0,0,0,4" Margin="0,8,0,0" />
                                 <TextBox x:Name="QuietSlots" />
@@ -646,7 +647,7 @@
                                 <ContentControl Content="按住宠物约 0.8 秒，出现黑洞后松手即可隐藏，移动一下则取消。" Style="{StaticResource HelpItem}" />
                                 <ContentControl Content="单击托盘图标可隐藏或重新显示宠物。" Style="{StaticResource HelpItem}" />
                                 <ContentControl Content="宠物静止且久未交互时会收起电量球并卧趴，再过一会儿会睡着，单击宠物即可起身。" Style="{StaticResource HelpItem}" />
-                                <ContentControl Content="其他应用全屏时，宠物会暂时隐藏。这一项和自动卧趴都可在「常规」中修改。" Style="{StaticResource HelpItem}" Margin="0" />
+                                <ContentControl Content="其他应用全屏时，宠物会暂时隐藏，也不发送通知，退出全屏后再汇总。隐藏和自动卧趴可在「常规」中修改，免打扰可在「提醒」中修改。" Style="{StaticResource HelpItem}" Margin="0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">

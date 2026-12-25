@@ -40,6 +40,7 @@ internal sealed partial class App : Application
     private string executablePath = "";
     private string instancePipe = "";
     private bool exiting;
+    private bool fullscreenActive;
     private bool fullscreenSuppressed;
     private DispatcherTimer? fullscreenTimer;
     private DispatcherTimer? petRotationTimer;
@@ -262,7 +263,7 @@ internal sealed partial class App : Application
                 visibility.Header = config.Window.Hidden ? "显示" : "隐藏";
                 visibility.IsEnabled = tray?.IsRegistered == true;
             }
-            quiet.IsChecked = IsQuiet;
+            quiet.IsChecked = IsQuietChosen;
             PopulateAppearanceMenu(appearances);
         };
 
@@ -353,17 +354,15 @@ internal sealed partial class App : Application
 
     private void ConfigureFullscreen()
     {
-        if (config.Window.HideInFullscreen)
-            fullscreenTimer!.Start();
-        else
-            fullscreenTimer!.Stop();
+        fullscreenTimer!.IsEnabled = config.Window.HideInFullscreen || config.Quiet.InFullscreen;
         RefreshFullscreen();
     }
 
     private void RefreshFullscreen()
     {
-        bool suppressed = config.Window.HideInFullscreen &&
-            (FullscreenWindow.IsActive() ?? fullscreenSuppressed);
+        fullscreenActive = FullscreenWindow.IsActive() ?? fullscreenActive;
+        ObserveFullscreen(fullscreenActive);
+        bool suppressed = config.Window.HideInFullscreen && fullscreenActive;
         if (suppressed == fullscreenSuppressed)
             return;
         fullscreenSuppressed = suppressed;
