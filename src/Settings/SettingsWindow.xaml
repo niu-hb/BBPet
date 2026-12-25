@@ -419,7 +419,7 @@
                         <local:Plate Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="设备清单" Style="{StaticResource Heading}" />
-                                <TextBlock Text="拖动或用箭头调整显示顺序。单击设备可查看电量来源、设置别名或静音提醒。"
+                                <TextBlock Text="拖动或用箭头调整显示顺序。单击设备可查看电量来源、设置别名和类型或静音提醒。"
                                            Style="{StaticResource HelpBody}" Margin="0,0,0,6" />
                                 <ListBox x:Name="Order" AllowDrop="True" PreviewMouseLeftButtonDown="RecordDrag"
                                          PreviewMouseMove="StartDrag" Drop="Reorder" AutomationProperties.Name="设备顺序">
@@ -448,6 +448,11 @@
                                                         <TextBlock Text="设备别名" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                         <TextBox MaxLength="60" Text="{Binding Alias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                  AutomationProperties.Name="设备别名" />
+                                                    </DockPanel>
+                                                    <DockPanel Margin="0,0,0,6">
+                                                        <TextBlock Text="设备类型" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <ComboBox Margin="0" ItemsSource="{Binding Types}" DisplayMemberPath="Label"
+                                                                  SelectedItem="{Binding SelectedType, Mode=TwoWay}" AutomationProperties.Name="设备类型" />
                                                     </DockPanel>
                                                     <CheckBox Content="静音此设备的低电量提醒" IsChecked="{Binding Muted, Mode=TwoWay}" />
                                                     <CheckBox Content="静音此设备的充满提醒" IsChecked="{Binding FullMuted, Mode=TwoWay}" Margin="0,4,0,0" />
@@ -669,7 +674,7 @@
                                 <ContentControl Content="单击电量球可查看该设备最近 7 天的电量曲线和最近一次充电时间。" Style="{StaticResource HelpItem}" />
                                 <ContentControl Content="电量降到提醒档位或充满时，宠物会冒泡提示，也可以发送 Windows 通知，单击低电量或充满通知可打开该设备的电量详情。" Style="{StaticResource HelpItem}" />
                                 <ContentControl Content="有设备低电量时，托盘图标右下角会显示红点。" Style="{StaticResource HelpItem}" />
-                                <ContentControl Content="在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。" Style="{StaticResource HelpItem}" Margin="0" />
+                                <ContentControl Content="在「蓝牙设备」中可调整显示规则、设备顺序、提醒档位、通知和刷新间隔，或静音单个设备。设备图标不对时，可在设备清单中手动选择类型。" Style="{StaticResource HelpItem}" Margin="0" />
                             </StackPanel>
                         </local:Plate>
                         <local:Plate Style="{StaticResource Card}">

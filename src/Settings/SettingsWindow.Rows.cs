@@ -15,8 +15,9 @@ public partial class SettingsWindow
     {
         dragList = (ListBox)sender;
         dragStart = e.GetPosition(dragList);
-        // Dragging inside a text box selects text, and arrow buttons only react to clicks.
-        dragRow = FindParent<TextBox>(e.OriginalSource) is null && FindParent<Button>(e.OriginalSource) is null
+        // Dragging inside a text box selects text. Buttons and drop-down lists only react to clicks.
+        dragRow = FindParent<TextBox>(e.OriginalSource) is null && FindParent<Button>(e.OriginalSource) is null &&
+            FindParent<ComboBox>(e.OriginalSource) is null && FindParent<ComboBoxItem>(e.OriginalSource) is null
             ? FindParent<ListBoxItem>(e.OriginalSource)?.DataContext : null;
     }
 

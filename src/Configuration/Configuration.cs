@@ -92,6 +92,8 @@ internal sealed class DeviceSettings
     public List<string> Order { get; init; } = [];
     public Dictionary<string, string> Aliases { get; init; } = [];
     public Dictionary<string, DeviceCache> Cache { get; init; } = [];
+    // Types chosen by the user. Other devices use the recognized type.
+    public Dictionary<string, DeviceType> Types { get; init; } = [];
     public HashSet<string> MutedAlerts { get; init; } = [];
     public HashSet<string> MutedFull { get; init; } = [];
     public bool ConnectionNotices { get; init; } = true;
@@ -129,7 +131,7 @@ internal sealed class Configuration
             Polling?.IsValid() != true || FrameRate?.IsValid() != true || Window?.IsValid() != true ||
             Hotkeys?.IsValid() != true ||
             Devices?.Order is null || Devices.Aliases is null || Devices.Cache is null || Devices.MutedAlerts is null ||
-            Devices.MutedConnections is null || Devices.MutedFull is null || FullPending is null ||
+            Devices.Types is null || Devices.MutedConnections is null || Devices.MutedFull is null || FullPending is null ||
             FullBattery?.IsValid() != true || Quiet?.IsValid() != true || Updates is null ||
             Usage is null || Usage.Values.Any(x => x?.IsValid() != true) ||
             Reminders is null || Reminders.Any(x => x?.IsValid() != true) ||

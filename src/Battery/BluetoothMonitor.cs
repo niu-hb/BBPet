@@ -250,7 +250,8 @@ internal sealed partial class BluetoothMonitor(Configuration config, BatteryHist
             return new DeviceGroup(group.Key, name, !forceOffline && group.Any(x => IsConnected(x.Information)),
                 forceOffline ? null : ble?.Information.Id,
                 group.Select(x => ReadAddress(x.Information)).OfType<string>().Distinct().ToArray(),
-                group.Select(x => DeviceTypes.Identify(x.Information)).FirstOrDefault(x => x != DeviceType.Unknown));
+                config.Devices.Types.TryGetValue(group.Key, out var chosen) ? chosen :
+                    group.Select(x => DeviceTypes.Identify(x.Information)).FirstOrDefault(x => x != DeviceType.Unknown));
         }).ToArray();
 
     private static string DeviceId(DeviceInformation info)
