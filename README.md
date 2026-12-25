@@ -140,7 +140,7 @@ dotnet build -c Release --no-restore
 
 用 `dotnet run -c Debug` 调试时，宠物窗口会显示半透明蓝色背景，方便观察窗口边界。Debug 版使用 `%AppData%\BBPet.Debug` 和独立的单实例标识，且不注册托盘图标、不记录启动路径、不管理开机自启。可以通过宠物右键菜单退出。
 
-运行自动化测试。测试覆盖提醒判断、续航估算、电量历史、时段、自定义提醒、设备类型识别、托盘提示和配置读写，始终使用 Debug 版主程序，不读写用户数据，也不需要蓝牙设备。
+运行自动化测试。测试覆盖提醒判断、续航估算、电量历史、时段、自定义提醒、设备类型识别、托盘提示和配置读写，始终使用 Debug 版主程序，不读写用户数据，也不需要蓝牙设备。GitHub 构建时会先运行测试，不通过则不打包、不发布。
 
 ```powershell
 dotnet test tests/BBPet.Tests/BBPet.Tests.csproj

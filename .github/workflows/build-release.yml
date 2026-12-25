@@ -26,6 +26,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # A failure stops the job, so nothing is packaged or released.
+      - name: Test
+        run: dotnet test tests/BBPet.Tests/BBPet.Tests.csproj -p:RestoreLockedMode=true
+
       - name: Build and package
         shell: pwsh
         run: |
