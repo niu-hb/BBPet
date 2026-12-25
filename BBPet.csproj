@@ -11,11 +11,15 @@
     <ApplicationIcon>Assets\bbpet.ico</ApplicationIcon>
     <!-- The SDK's GitHub Source Link provider rejects SHA-256 Git revision IDs. -->
     <EnableSourceLink>false</EnableSourceLink>
-    <DefaultItemExcludes>$(DefaultItemExcludes);dist\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist\**;tests\**</DefaultItemExcludes>
     <PublishProfile Condition="'$(_IsPublishing)' == 'true' and '$(PublishProfile)' == ''">Portable</PublishProfile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" GeneratePathProperty="true" />
     <EmbeddedResource Include="Assets\Pets\**\*.json;Assets\Pets\**\*.png" />
+  </ItemGroup>
+  <!-- The tests use the Debug build. Release assemblies do not mention them. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <InternalsVisibleTo Include="BBPet.Tests" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <!-- Always the Debug build, which opens its internal types to this project and uses its own profile folder. -->
+    <ProjectReference Include="..\..\BBPet.csproj" SetConfiguration="Configuration=Debug" />
+  </ItemGroup>
+</Project>

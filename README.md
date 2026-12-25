@@ -124,6 +124,7 @@ BBPet 是一个 Windows 11 x64 桌面宠物，用来查看蓝牙设备的电量�
 | `src/Native/` | 显示器、全屏检测和全局快捷键等 Windows 接口 |
 | `Assets/` | 程序图标和内置形象 |
 | `scripts/` | 打包脚本 |
+| `tests/` | 自动化测试，是独立项目，不参与主程序的编译和打包 |
 
 `PetWindow`、`SettingsWindow` 和 `App` 按职责拆分为多个 `类名.职责.cs` 文件。目录只用于归类，所有类型都在 `BBPet` 命名空间。代码注释使用英文，界面文字、日志和文档使用中文。格式约定见 [.editorconfig](.editorconfig)。
 
@@ -138,6 +139,12 @@ dotnet build -c Release --no-restore
 ```
 
 用 `dotnet run -c Debug` 调试时，宠物窗口会显示半透明蓝色背景，方便观察窗口边界。Debug 版使用 `%AppData%\BBPet.Debug` 和独立的单实例标识，且不注册托盘图标、不记录启动路径、不管理开机自启。可以通过宠物右键菜单退出。
+
+运行自动化测试。测试覆盖提醒判断、续航估算、电量历史、时段、自定义提醒、设备类型识别、托盘提示和配置读写，始终使用 Debug 版主程序，不读写用户数据，也不需要蓝牙设备。
+
+```powershell
+dotnet test tests/BBPet.Tests/BBPet.Tests.csproj
+```
 
 生成免安装 ZIP 和校验文件。
 
